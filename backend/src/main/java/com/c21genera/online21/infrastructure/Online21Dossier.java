@@ -459,7 +459,23 @@ class Online21Dossier implements PropertyDossier {
         }
       }
     } catch (RuntimeException e) {
-      log.warn("No se pudo consultar {} en 21Online ({})", path, e.getClass().getSimpleName());
+      if (e instanceof org.springframework.web.client.RestClientResponseException http) {
+        int status = http.getStatusCode().value();
+        String body = http.getResponseBodyAsString();
+        log.warn(
+            "No se pudo consultar {} en 21Online (HTTP {}): {}",
+            path,
+            status,
+            body == null ? "" : body.substring(0, Math.min(body.length(), 300)).replaceAll("\\s+", " "));
+        // El código HTTP va en el mensaje para poder diagnosticar desde la pantalla
+        // (sin acceso a los logs): 401/403 = la llave no tiene permiso para este dato.
+        String message =
+            status == 401 || status == 403
+                ? "La llave de 21Online no tiene permiso para consultar este dato (HTTP " + status + ")."
+                : "21Online rechazó la consulta (HTTP " + status + "). Intenta de nuevo en un momento.";
+        throw new IllegalStateException(message, e);
+      }
+      log.warn("No se pudo consultar {} en 21Online ({}: {})", path, e.getClass().getSimpleName(), e.getMessage());
       throw new IllegalStateException("21Online no respondió. Intenta de nuevo en un momento.", e);
     }
     return out;

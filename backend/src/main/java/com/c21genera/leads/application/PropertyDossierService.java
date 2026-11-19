@@ -114,7 +114,10 @@ public class PropertyDossierService {
     } catch (NotFoundException e) {
       throw e;
     } catch (RuntimeException e) {
-      throw new UnprocessableException("ONLINE21_UNAVAILABLE", "21Online no respondió. Intenta de nuevo en un momento.");
+      // Si 21Online contestó con un código HTTP, el mensaje lo incluye (sirve para
+      // distinguir una llave sin permiso de una caída de 21Online).
+      String message = e.getMessage() != null && e.getMessage().contains("(HTTP ") ? e.getMessage() : "21Online no respondió. Intenta de nuevo en un momento.";
+      throw new UnprocessableException("ONLINE21_UNAVAILABLE", message);
     }
   }
 }
