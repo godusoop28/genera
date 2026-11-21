@@ -14,6 +14,7 @@ import com.c21genera.expedientes.PropertyCaseType;
 import com.c21genera.expedientes.PropertyLegalStatus;
 import com.c21genera.expedientes.SignerCharacter;
 import com.c21genera.expedientes.domain.Expediente;
+import com.c21genera.expedientes.domain.ManualClientData;
 import com.c21genera.expedientes.domain.ExpedienteChange;
 import com.c21genera.expedientes.infrastructure.ExpedienteChangeRepository;
 import com.c21genera.expedientes.infrastructure.ExpedienteParticipantRepository;
@@ -45,11 +46,12 @@ class PropertyClassificationTest {
   private final ExpedienteRepository expedienteRepository = mock(ExpedienteRepository.class);
   private final ExpedienteChangeRepository changeRepository = mock(ExpedienteChangeRepository.class);
   private final PropertyCatalog catalog = mock(PropertyCatalog.class);
+  private final ManualClientDataRepository manualData = mock(ManualClientDataRepository.class);
   private final ExpedienteService service =
       new ExpedienteService(
           expedienteRepository,
           mock(ExpedienteParticipantRepository.class),
-          mock(ManualClientDataRepository.class),
+          manualData,
           changeRepository,
           mock(ApplicationEventPublisher.class),
           new ObjectMapper(),
@@ -66,6 +68,8 @@ class PropertyClassificationTest {
             PropertyCaseType.RESIDENTIAL_LAND, OperationType.SALE, PropertyLegalStatus.EN_REVISION, null, null, UUID.randomUUID(), null, null);
     e.classifyProperty(new Expediente.PropertyClassification(TERRENOS, "Terrenos", null, null, null));
     when(expedienteRepository.findById(e.getId())).thenReturn(Optional.of(e));
+    // Al clasificar se recalculan los documentos requeridos (terreno: luz y agua opcionales).
+    when(manualData.findById(e.getId())).thenReturn(Optional.of(new ManualClientData(e.getId())));
     for (PropertyCatalog.Subtype s : new PropertyCatalog.Subtype[] {TERRENO_HABITACIONAL, TERRENO_COMERCIAL, OTRO}) {
       when(catalog.subtype(s.id())).thenReturn(Optional.of(s));
     }

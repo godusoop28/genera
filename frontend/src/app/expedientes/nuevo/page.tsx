@@ -22,7 +22,7 @@ import { useAuth } from "@/context/AuthProvider";
 import { accreditationLabels, operationLabels, roleLabels } from "@/lib/labels";
 import { useCan } from "@/lib/permissions";
 import Link from "next/link";
-import { previewRequirements, type PreviewItem } from "@/lib/requirements-preview";
+import { isLandSubtype, previewRequirements, type PreviewItem } from "@/lib/requirements-preview";
 import { internalDraftTransport, useServerDraft, type ServerDraft } from "@/lib/use-server-draft";
 import { cn } from "@/lib/utils";
 import {
@@ -217,7 +217,7 @@ function NuevoExpedienteForm({ draft, serverDraft }: { draft: NewExpedienteDraft
     return signedByAttorney ? [...titulares, attorney] : titulares;
   }, [isMoral, owners, representatives, attorney, signedByAttorney]);
 
-  const preview = previewRequirements({ personType, signedByAttorney, accreditationType, condominiumRegime, propertyCaseType, participants });
+  const preview = previewRequirements({ personType, signedByAttorney, accreditationType, condominiumRegime, propertyCaseType, participants, land: isLandSubtype(selectedSubtype) });
   const requiredPreview = preview.filter((i) => i.kind === "required");
   const conditionalPreview = preview.filter((i) => i.kind === "conditional");
   const optionalPreview = preview.filter((i) => i.kind === "optional");

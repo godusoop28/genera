@@ -29,6 +29,8 @@ export function previewRequirements(input: {
   condominiumRegime: boolean;
   propertyCaseType: BackendPropertyCaseType;
   participants: ParticipantRequest[];
+  /** Terreno según el catálogo (categoría «Terrenos» o subcategoría «Terreno …»), aunque su contrato sea otro. */
+  land?: boolean;
 }): PreviewItem[] {
   const items: PreviewItem[] = [];
   const moral = input.personType === "MORAL";
@@ -64,7 +66,7 @@ export function previewRequirements(input: {
   items.push(doc("CADASTRAL_PLAN", "Del inmueble"));
   items.push(doc("RPP_REGISTRATION_SLIP", "Del inmueble"));
   items.push(doc("PROPERTY_TAX", "Comprobante de pago vigente"));
-  const terreno = input.propertyCaseType === "RESIDENTIAL_LAND";
+  const terreno = input.propertyCaseType === "RESIDENTIAL_LAND" || Boolean(input.land);
   items.push(doc("ELECTRICITY_RECEIPT", "Del inmueble", terreno ? "Opcional en terreno" : undefined, terreno ? "optional" : "required"));
   items.push(doc("WATER_RECEIPT", "Del inmueble", terreno ? "Opcional en terreno" : undefined, terreno ? "optional" : "required"));
   if (input.signedByAttorney || moral) {
@@ -72,4 +74,12 @@ export function previewRequirements(input: {
   }
   if (input.condominiumRegime) items.push(doc("CONDOMINIUM_REGIME", "Del inmueble"));
   return items;
+}
+
+/** Categoría «Terrenos» del catálogo (V037); misma regla que ExpedienteService.isLand. */
+export const LAND_CATEGORY_ID = "00000000-0000-0000-0026-0000000000c5";
+
+export function isLandSubtype(subtype: { categoryId: string; name: string } | null | undefined): boolean {
+  if (!subtype) return false;
+  return subtype.categoryId === LAND_CATEGORY_ID || subtype.name.trim().toLowerCase().startsWith("terreno");
 }

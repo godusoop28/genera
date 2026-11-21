@@ -127,6 +127,26 @@ class DocumentRequirementPolicyTest {
   }
 
   @Test
+  void anyLandMakesServiceReceiptsOptionalEvenWithACommercialContract() {
+    // Terreno rústico / comercial / agrícola: contrato COMMERCIAL, pero sigue sin recibos de luz ni agua.
+    List<RequiredDocumentSpec> specs =
+        DocumentRequirementPolicy.compute(
+            new DocumentRequirementPolicy.Input(
+                List.of(owner(CivilStatus.SOLTERO)),
+                SignerCharacter.PROPIETARIO,
+                PersonType.FISICA,
+                AccreditationType.ESCRITURA_PUBLICA,
+                false,
+                PropertyCaseType.COMMERCIAL,
+                null,
+                true));
+
+    assertThat(required(specs, DocumentTypeCode.ELECTRICITY_RECEIPT)).isZero();
+    assertThat(required(specs, DocumentTypeCode.WATER_RECEIPT)).isZero();
+    assertThat(required(specs, DocumentTypeCode.PROPERTY_TAX)).isEqualTo(1);
+  }
+
+  @Test
   void privateContractReplacesTheDeed() {
     List<RequiredDocumentSpec> specs =
         compute(

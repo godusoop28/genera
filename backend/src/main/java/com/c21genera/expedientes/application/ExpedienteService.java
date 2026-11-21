@@ -515,6 +515,8 @@ public class ExpedienteService implements ExpedienteLifecycleApi {
       changeRepository.save(
           new ExpedienteChange(expediente.getId(), clock.instant(), actor, "Datos del expediente", "Tipo de inmueble", previous, current, emptyToNull(reason)));
       events.publishEvent(new ExpedienteDataCorrected(expediente.getId(), actor, "Datos del expediente", List.of("Tipo de inmueble"), emptyToNull(reason), false));
+      // La subcategoría decide si es terreno (recibos de luz y agua opcionales).
+      publishRequirements(expediente);
     }
     return expediente;
   }
@@ -1425,7 +1427,20 @@ public class ExpedienteService implements ExpedienteLifecycleApi {
             expediente.getAccreditationType(),
             expediente.isCondominiumRegime(),
             expediente.getPropertyCaseType(),
-            data.getCivilStatus()));
+            data.getCivilStatus(),
+            isLand(expediente)));
+  }
+
+  /** Categoría «Terrenos» del catálogo (V037). */
+  private static final UUID LAND_CATEGORY_ID = UUID.fromString("00000000-0000-0000-0026-0000000000c5");
+
+  /** Terreno sin construcción según su clasificación: categoría «Terrenos» o subcategoría «Terreno …». */
+  static boolean isLand(Expediente e) {
+    if (LAND_CATEGORY_ID.equals(e.getPropertyCategoryId())) {
+      return true;
+    }
+    String subtype = e.getPropertySubtypeName();
+    return subtype != null && subtype.toLowerCase(Locale.ROOT).startsWith("terreno");
   }
 
   /**

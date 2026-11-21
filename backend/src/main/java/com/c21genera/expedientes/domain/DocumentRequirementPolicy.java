@@ -48,7 +48,29 @@ public final class DocumentRequirementPolicy {
       AccreditationType accreditationType,
       boolean condominiumRegime,
       PropertyCaseType propertyCaseType,
-      CivilStatus legacyOwnerCivilStatus) {}
+      CivilStatus legacyOwnerCivilStatus,
+      boolean land) {
+
+    /** Sin la clasificación del catálogo: solo el tratamiento de contrato dice si es terreno. */
+    public Input(
+        List<ExpedienteParticipant> participants,
+        SignerCharacter signerCharacter,
+        PersonType personType,
+        AccreditationType accreditationType,
+        boolean condominiumRegime,
+        PropertyCaseType propertyCaseType,
+        CivilStatus legacyOwnerCivilStatus) {
+      this(
+          participants,
+          signerCharacter,
+          personType,
+          accreditationType,
+          condominiumRegime,
+          propertyCaseType,
+          legacyOwnerCivilStatus,
+          false);
+    }
+  }
 
   public static List<RequiredDocumentSpec> compute(Input input) {
     List<RequiredDocumentSpec> specs = new ArrayList<>();
@@ -104,8 +126,10 @@ public final class DocumentRequirementPolicy {
     specs.add(new RequiredDocumentSpec("boleta-rpp", DocumentTypeCode.RPP_REGISTRATION_SLIP, true, false, null));
     specs.add(new RequiredDocumentSpec("predial", DocumentTypeCode.PROPERTY_TAX, true, false, null));
 
-    // Un terreno normalmente no tiene contratos de luz ni agua.
-    boolean hasServices = input.propertyCaseType() != PropertyCaseType.RESIDENTIAL_LAND;
+    // Un terreno normalmente no tiene contratos de luz ni agua. Aplica a todo terreno (habitacional,
+    // rústico, comercial, agrícola…), no solo al que usa el contrato de terreno habitacional: si
+    // existen se pueden cargar, pero no bloquean al cliente.
+    boolean hasServices = input.propertyCaseType() != PropertyCaseType.RESIDENTIAL_LAND && !input.land();
     specs.add(new RequiredDocumentSpec("recibo-cfe", DocumentTypeCode.ELECTRICITY_RECEIPT, hasServices, true, null));
     specs.add(new RequiredDocumentSpec("recibo-agua", DocumentTypeCode.WATER_RECEIPT, hasServices, true, null));
 

@@ -26,6 +26,7 @@ List<({String type, String label, String? detail, String? note, String kind})> p
   required String accreditationType,
   required bool condominiumRegime,
   required String propertyCaseType,
+  bool land = false,
   required List<({String role, String fullName})> participants,
 }) {
   final items = <({String type, String label, String? detail, String? note, String kind})>[];
@@ -50,9 +51,9 @@ List<({String type, String label, String? detail, String? note, String kind})> p
   doc('CADASTRAL_PLAN', 'Del inmueble');
   doc('RPP_REGISTRATION_SLIP', 'Del inmueble');
   doc('PROPERTY_TAX', 'Comprobante de pago vigente');
-  final land = propertyCaseType == 'RESIDENTIAL_LAND';
-  doc('ELECTRICITY_RECEIPT', 'Del inmueble', land ? 'Opcional en terreno' : null, land ? 'optional' : 'required');
-  doc('WATER_RECEIPT', 'Del inmueble', land ? 'Opcional en terreno' : null, land ? 'optional' : 'required');
+  final noServices = propertyCaseType == 'RESIDENTIAL_LAND' || land;
+  doc('ELECTRICITY_RECEIPT', 'Del inmueble', noServices ? 'Opcional en terreno' : null, noServices ? 'optional' : 'required');
+  doc('WATER_RECEIPT', 'Del inmueble', noServices ? 'Opcional en terreno' : null, noServices ? 'optional' : 'required');
   if (signedByAttorney || moral) doc('POWER_OF_ATTORNEY', moral ? 'Facultades del representante legal' : 'Del apoderado');
   if (condominiumRegime) doc('CONDOMINIUM_REGIME', 'Del inmueble');
   return items;
@@ -381,6 +382,10 @@ class _NewExpedienteScreenState extends State<NewExpedienteScreen> {
       condominiumRegime: condominiumRegime,
       propertyCaseType: propertyCaseType,
       participants: participants,
+      // Todo terreno del catálogo (no solo el habitacional): luz y agua opcionales, igual que el backend.
+      land: selectedSubtype != null &&
+          (selectedSubtype!.categoryId == '00000000-0000-0000-0026-0000000000c5' ||
+              selectedSubtype!.name.trim().toLowerCase().startsWith('terreno')),
     );
     return AppScaffold(
       title: 'Nuevo expediente',
