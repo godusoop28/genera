@@ -119,6 +119,12 @@ public class ExpedienteParticipant {
     this.maritalRegime = civilStatus == CivilStatus.CASADO ? maritalRegime : null;
   }
 
+  /** CC#51: el cliente, desde su liga, captura el correo y teléfono de cada persona (vacío = no lo cambia). */
+  public void declareContact(String email, String phone) {
+    if (email != null && !email.isBlank()) this.email = email.strip();
+    if (phone != null && !phone.isBlank()) this.phone = phone.strip();
+  }
+
   public void moveTo(int ordinal) {
     this.ordinal = ordinal;
   }

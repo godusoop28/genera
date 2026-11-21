@@ -134,6 +134,8 @@ Future<Json> getLegalDetails(String id) async => Json.from((await _c.get('/inter
 Future<void> updateLegalDetails(String id, Json legalDetails, String reason) => _c.put('/internal/expedientes/$id/legal-details', {'legalDetails': legalDetails, 'reason': reason});
 Future<Json> getClientData(String id) async => Json.from((await _c.get('/internal/expedientes/$id/client-data') as Map?) ?? {});
 Future<void> updateClientData(String id, Json data) => _c.put('/internal/expedientes/$id/client-data', data);
+// CC#54: vínculo con la propiedad del CRM y su publicación de Century 21 (solo consulta en la app).
+Future<Json> getListingLink(String id) async => _j(await _c.get('/internal/expedientes/$id/listing'));
 Future<List<RequirementResponse>> getRequirements(String id) async => _l(await _c.get('/internal/expedientes/$id/requirements'), RequirementResponse.fromJson);
 Future<List<ChangeResponse>> getChanges(String id) async => _l(await _c.get('/internal/expedientes/$id/changes'), ChangeResponse.fromJson);
 Future<void> signReception(String id) => _c.post('/internal/expedientes/$id/reception/sign');

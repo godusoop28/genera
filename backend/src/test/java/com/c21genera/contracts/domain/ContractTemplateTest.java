@@ -415,7 +415,7 @@ class ContractTemplateTest {
     try (PDDocument document = Loader.loadPDF(pdf)) {
       assertThat(document.getNumberOfPages()).isGreaterThan(5);
       String pdfText = new PDFTextStripper().getText(document);
-      assertThat(pdfText).contains("Juan Pérez López").contains("PFC.B.E.7/002193-2026").contains("BORRADOR INCOMPLETO");
+      assertThat(pdfText).contains("Juan Pérez López").contains("PFC.B.E.7/002193-2026").contains("BORRADOR");
     }
     assertThat(docx.length).isGreaterThan(10_000);
 

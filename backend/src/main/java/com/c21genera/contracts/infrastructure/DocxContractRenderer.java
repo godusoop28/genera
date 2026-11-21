@@ -93,7 +93,7 @@ public class DocxContractRenderer {
     run.setBold(true);
     run.setColor("C00000");
     run.setFontSize(12);
-    run.setText("BORRADOR INCOMPLETO — NO VÁLIDO PARA FIRMA");
+    run.setText("BORRADOR — NO LISTO PARA FIRMA");
     XWPFParagraph list = docx.createParagraph();
     XWPFRun intro = list.createRun();
     intro.setFontSize(9);

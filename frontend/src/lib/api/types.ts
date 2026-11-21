@@ -671,6 +671,9 @@ export interface PublicParticipantResponse {
   displayName: string;
   civilStatus: BackendCivilStatus | null;
   maritalRegime: BackendMaritalRegime | null;
+  /** CC#51: contacto de la persona (lo que capturó el cliente o el equipo). */
+  email?: string | null;
+  phone?: string | null;
 }
 
 export interface PublicClientDataResponse {

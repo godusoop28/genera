@@ -124,7 +124,9 @@ class _SummaryTabState extends State<SummaryTab> {
                   FieldView('Régimen de condominio', e.condominiumRegime ? 'Sí' : 'No', upper: true),
                   FieldView('Situación jurídica', label(legalStatusLabels, e.declaredLegalStatus), upper: true),
                   FieldView('Domicilio del inmueble', (e.propertyAddress?.isNotEmpty ?? false) ? e.propertyAddress : 'Se tomará de la escritura o el predial', upper: true),
-                  if (e.propertyReference != null) FieldView('Referencia que ve el cliente', e.propertyReference, upper: true),
+                  // CC#49: nombre y clave de la propiedad; si faltan se dice que están pendientes.
+                  FieldView('Nombre de la propiedad (lo ve el cliente)', (e.propertyReference?.isNotEmpty ?? false) ? e.propertyReference : 'Pendiente', upper: true),
+                  FieldView('Clave de la propiedad', (e.propertyKey?.isNotEmpty ?? false) ? e.propertyKey : 'Pendiente de asignar', upper: true),
                   FieldView('Servicios con los que cuenta', (services?.trim().isNotEmpty ?? false) ? services : 'Sin capturar (Datos del contrato)', upper: true),
                   if (e.operationType != 'RENT')
                     FieldView(
@@ -167,6 +169,7 @@ class _SummaryTabState extends State<SummaryTab> {
             ],
           ),
         ),
+        if (auth.can('PROPERTY_VIEW')) _ListingLinkCard(expedienteId: e.id),
         _PrivacyCard(ctx: widget.ctx),
         if (auth.can('PUBLIC_LINK_GENERATE')) _DocumentTimingCard(ctx: widget.ctx),
         AppCard(
@@ -945,6 +948,86 @@ class _PrivacyCardState extends State<_PrivacyCard> {
           ],
           const SizedBox(height: 6),
           const MutedText('Para imprimirlo y firmarlo en la oficina, usa "Imprimir para firma" en la versión web.', size: 11),
+        ],
+      ]),
+    );
+  }
+}
+
+
+/// CC#54: propiedad del CRM y publicación de Century 21 vinculadas (en la app solo se consulta;
+/// el vínculo se crea o cambia desde la web).
+class _ListingLinkCard extends StatefulWidget {
+  const _ListingLinkCard({required this.expedienteId});
+  final String expedienteId;
+
+  @override
+  State<_ListingLinkCard> createState() => _ListingLinkCardState();
+}
+
+class _ListingLinkCardState extends State<_ListingLinkCard> {
+  Json? view;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    api.getListingLink(widget.expedienteId).then((v) {
+      if (mounted) setState(() => view = v);
+    }).catchError((Object err) {
+      if (mounted) setState(() => error = errorText(err));
+    });
+  }
+
+  static const _captation = {'EXCLUSIVA': 'Exclusiva', 'OPCION': 'En opción'};
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final v = view;
+    final property = v?['property'] is Map ? Json.from(v!['property'] as Map) : null;
+    final differences = (v?['differences'] as List?)?.cast<String>() ?? const <String>[];
+    final captation = v?['captationType'] as String?;
+    final status = v?['captationStatus'] as String?;
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const CardHeader(
+          title: 'Propiedad del CRM y publicación en Century 21',
+          description: 'Si la publicación está en exclusiva o en opción. El vínculo se crea o cambia desde la web.',
+        ),
+        if (error != null) Text(error!, style: TextStyle(color: c.dangerText)),
+        if (v == null && error == null) const MutedText('Cargando…'),
+        if (v != null && v['linked'] != true)
+          const AppBadge('Pendiente de vinculación', tone: Tone.warning),
+        if (v != null && v['linked'] == true && property != null) ...[
+          Text('${property['headline'] ?? ''}', style: TextStyle(fontWeight: FontWeight.w600, color: c.fg)),
+          MutedText(
+            [property['propertyTypeLabel'], property['location'], property['online21Id'] != null ? 'ID 21Online ${property['online21Id']}' : null]
+                .where((x) => x != null && '$x'.isNotEmpty)
+                .join(' · '),
+            size: 12.5,
+          ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('Tipo de captación:', style: TextStyle(fontWeight: FontWeight.w500, color: c.fg)),
+            captation != null
+                ? AppBadge(_captation[captation] ?? captation, tone: captation == 'EXCLUSIVA' ? Tone.success : Tone.info)
+                : const AppBadge('Pendiente de verificar', tone: Tone.warning),
+            MutedText(
+              status == 'PUBLICATION'
+                  ? 'Según la publicación.'
+                  : status == 'VERIFIED'
+                  ? 'Verificado a mano por ${v['verifiedByName'] ?? '—'}.'
+                  : 'No se ha comprobado.',
+              size: 12,
+            ),
+          ]),
+          if (differences.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final d in differences) Text('• $d', style: TextStyle(fontSize: 12, color: c.warningText)),
+          ],
+          const SizedBox(height: 6),
+          MutedText('Vinculado por ${v['linkedByName'] ?? '—'} el ${formatDateTime(v['linkedAt'] as String?)}.', size: 12),
         ],
       ]),
     );

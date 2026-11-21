@@ -71,7 +71,7 @@ public class PdfContractRenderer {
     try (PDDocument pdf = new PDDocument()) {
       Layout layout = new Layout(pdf, document);
       if (document.draft()) {
-        layout.write(Paragraph.centered(new Span("BORRADOR INCOMPLETO — NO VÁLIDO PARA FIRMA", true, true)));
+        layout.write(Paragraph.centered(new Span("BORRADOR — NO LISTO PARA FIRMA", true, true)));
         if (!document.missingItems().isEmpty()) {
           layout.write(
               Paragraph.of(Span.b("Datos pendientes antes de poder enviarlo a firma: "), Span.t(String.join("; ", document.missingItems()) + "."))
@@ -550,12 +550,12 @@ public class PdfContractRenderer {
       content.beginText();
       content.setFont(bold, 34);
       content.setTextMatrix(Matrix.getRotateInstance(Math.toRadians(52), 110, 170));
-      content.showText(sanitize("BORRADOR INCOMPLETO"));
+      content.showText(sanitize("BORRADOR"));
       content.endText();
       content.beginText();
       content.setFont(bold, 22);
       content.setTextMatrix(Matrix.getRotateInstance(Math.toRadians(52), 150, 130));
-      content.showText(sanitize("NO VÁLIDO PARA FIRMA"));
+      content.showText(sanitize("NO LISTO PARA FIRMA"));
       content.endText();
     }
 

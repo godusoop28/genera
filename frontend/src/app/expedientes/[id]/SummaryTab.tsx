@@ -46,6 +46,7 @@ import { useCan } from "@/lib/permissions";
 import { Copy, FileSignature, Home, Link2, MessageCircle, Pencil, ShieldOff, ThumbsDown, ThumbsUp, UserCog } from "lucide-react";
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { DocumentTimingCard } from "./DocumentTimingCard";
+import { ListingLinkCard } from "./ListingLinkCard";
 import { PrivacyCard } from "./PrivacyCard";
 import type { ExpedienteContext } from "./page";
 
@@ -143,7 +144,9 @@ export function SummaryTab({ expediente, participants, reload, freshPublicLink: 
           <Field label="Régimen de condominio" value={expediente.condominiumRegime ? "Sí" : "No"} />
           <Field label="Situación jurídica" value={legalStatusLabels[expediente.declaredLegalStatus]} />
           <Field label="Domicilio del inmueble" value={expediente.propertyAddress || "Se tomará de la escritura o el predial"} />
-          {expediente.propertyReference ? <Field label="Referencia que ve el cliente" value={expediente.propertyReference} /> : null}
+          {/* CC#49: nombre y clave de la propiedad; si faltan se dice que están pendientes. */}
+          <Field label="Nombre de la propiedad (lo ve el cliente)" value={expediente.propertyReference || "Pendiente"} />
+          <Field label="Clave de la propiedad" value={expediente.propertyKey || "Pendiente de asignar"} />
           <Field label="Servicios con los que cuenta" value={services?.trim() ? services : "Sin capturar (pestaña Datos del contrato)"} />
           {expediente.operationType !== "RENT" ? (
             <Field
@@ -195,6 +198,9 @@ export function SummaryTab({ expediente, participants, reload, freshPublicLink: 
           ) : null}
         </div>
       </Card>
+
+      {/* CC#54: vínculo con la propiedad del CRM y su publicación de Century 21. */}
+      <ListingLinkCard expediente={expediente} />
 
       <PrivacyCard expediente={expediente} reload={reload} phone={clientData?.phone} />
 

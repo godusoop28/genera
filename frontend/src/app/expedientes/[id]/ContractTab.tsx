@@ -67,7 +67,7 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
       setLinks(result.signingLinks.map(withFrontendUrl));
       showToast(
         mode === "draft"
-          ? "Borrador generado. Está marcado como INCOMPLETO y no se puede firmar."
+          ? "Borrador generado: «Borrador — no listo para firma». Los datos que faltan aparecen señalados en el documento."
           : "Contrato generado y enviado a firma. Comparte con cada firmante su liga personal.",
       );
       await refresh();
@@ -119,7 +119,10 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
                 <li key={item}>{item}</li>
               ))}
             </ul>
-            <p className="mt-1 text-xs">Mientras tanto puedes generar un borrador para revisarlo.</p>
+            <p className="mt-1 text-xs">
+              Mientras tanto puedes generar un borrador para revisarlo: usa los datos disponibles y señala lo que falta, sin
+              inventarlo. Generarlo no cambia el estado del aviso de privacidad ni autoriza inconsistencias.
+            </p>
           </div>
         ) : null}
         {readiness && readiness.ready ? (
@@ -151,16 +154,26 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
             </ul>
           </details>
         ) : null}
-        {can("CONTRACT_GENERATE") && expediente.correctable ? (
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => generate("final")} disabled={busy !== null || !readiness?.ready}>
-              {busy === "final" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
-              Generar contrato y enviar a firma
-            </Button>
-            <Button variant="secondary" onClick={() => generate("draft")} disabled={busy !== null}>
-              {busy === "draft" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-              Generar borrador para revisión
-            </Button>
+        {/* CC#53: el asesor (Preparar contrato) genera borradores aunque falten datos; la versión para firma conserva su permiso y validaciones. */}
+        {(can("CONTRACT_GENERATE") || can("CONTRACT_PREPARE")) && expediente.correctable ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              {can("CONTRACT_GENERATE") ? (
+                <Button onClick={() => generate("final")} disabled={busy !== null || !readiness?.ready}>
+                  {busy === "final" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
+                  Generar contrato y enviar a firma
+                </Button>
+              ) : null}
+              <Button variant={can("CONTRACT_GENERATE") ? "secondary" : "primary"} onClick={() => generate("draft")} disabled={busy !== null}>
+                {busy === "draft" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                Generar borrador
+              </Button>
+            </div>
+            {!can("CONTRACT_GENERATE") ? (
+              <p className="text-xs text-muted">
+                El borrador queda como «Borrador — no listo para firma». La versión para firma la genera un usuario autorizado cuando no falte nada.
+              </p>
+            ) : null}
           </div>
         ) : null}
       </Card>
@@ -277,9 +290,14 @@ function ContractCard({
       {c.status === "DRAFT_INCOMPLETE" && c.missingItems.length > 0 ? (
         <div className="mt-3 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning-text">
           <p className="flex items-center gap-1.5 font-medium">
-            <CircleAlert className="h-4 w-4" aria-hidden /> Borrador incompleto: no se puede firmar
+            <CircleAlert className="h-4 w-4" aria-hidden /> Borrador — no listo para firma
           </p>
-          <p className="mt-1 text-xs">Pendientes: {c.missingItems.join("; ")}</p>
+          <p className="mt-1 text-xs">Pendientes al generarlo (se señalan en el documento):</p>
+          <ul className="ml-5 mt-1 max-h-48 list-disc overflow-y-auto text-xs">
+            {c.missingItems.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

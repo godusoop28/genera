@@ -18,6 +18,7 @@ import { useToast } from "@/components/ui/Toast";
 import {
   getContractReadiness,
   getVisitInstructions,
+  listContracts,
 } from "@/lib/api/contracts";
 import {
   getClientData,
@@ -31,6 +32,7 @@ import {
   getExpedienteExtractedFields,
 } from "@/lib/api/extraction";
 import type {
+  ContractGenerationResponse,
   ContractReadinessResponse,
   LegalDetails,
   ManualClientDataResponse,
@@ -56,6 +58,8 @@ import {
 } from "@/lib/property-services";
 import { CheckCircle2, CircleAlert, Save, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatDate } from "@/lib/labels";
+import { ContractPeopleCard, participantAnchor } from "./ContractPeopleCard";
 import type { ExpedienteContext } from "./page";
 
 const HOUSING_CHECKLIST: [string, string][] = [
@@ -119,6 +123,8 @@ export function ContractDataTab({
   const [observations, setObservations] = useState<
     ExpedienteObservationResponse[]
   >([]);
+  // CC#52: para distinguir la fecha prevista de la firma efectivamente realizada.
+  const [contracts, setContracts] = useState<ContractGenerationResponse[]>([]);
   const ownerId = participants.find((p) => p.role === "OWNER")?.id ?? null;
   // Cambios sin guardar: se autoguardan como borrador en el servidor (y se
   // respaldan localmente), así sobreviven a recargar, a cambiar de pestaña o a
@@ -151,6 +157,9 @@ export function ContractDataTab({
     getContractReadiness(expediente.id)
       .then(setReadiness)
       .catch(() => undefined);
+    listContracts(expediente.id)
+      .then(setContracts)
+      .catch(() => setContracts([]));
   }, [expediente.id, ownerId]);
 
   useEffect(() => {
@@ -378,6 +387,27 @@ export function ContractDataTab({
     }
   };
 
+  // CC#52: cada faltante se asocia a la persona que menciona (el nombre más largo gana, por si
+  // un nombre contiene a otro) para señalarla y poder ir directo a sus datos.
+  const byLength = [...participants].sort((a, b) => b.fullName.length - a.fullName.length);
+  const personOf = (item: string) =>
+    byLength.find((p) => p.fullName.trim() && item.toLowerCase().includes(p.fullName.trim().toLowerCase())) ?? null;
+  const missingByPerson: Record<string, string[]> = {};
+  const contractMissing: string[] = [];
+  for (const m of readiness?.missingData ?? []) {
+    const person = personOf(m);
+    if (person) (missingByPerson[person.id] ??= []).push(m);
+    else contractMissing.push(m);
+  }
+  const anchorFor = (item: string) => {
+    const t = item.toLowerCase();
+    if (t.includes("fecha de firma")) return "contrato-fecha-firma";
+    if (t.includes("notificaciones") || t.includes("correo electrónico del cliente") || t.includes("teléfono del cliente")) return "contrato-notificaciones";
+    if (t.includes("precio")) return "contrato-precio";
+    return null;
+  };
+  const signed = contracts.find((c) => c.status === "SIGNED" && c.signedAt);
+
   return (
     <div className="flex flex-col gap-6">
       {readiness ? (
@@ -426,23 +456,51 @@ export function ContractDataTab({
                 {readiness.missingData.length === 0 ? (
                   <p className="text-sm text-success-text">Completos.</p>
                 ) : null}
-                <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto text-sm">
-                  {readiness.missingData.map((m) => (
-                    <li
-                      key={m}
-                      className="flex items-start gap-1.5 text-warning-text"
-                    >
-                      <CircleAlert
-                        className="mt-0.5 h-4 w-4 shrink-0"
-                        aria-hidden
-                      />{" "}
-                      {m}
-                    </li>
-                  ))}
-                </ul>
+                <div className="flex max-h-96 flex-col gap-3 overflow-y-auto text-sm">
+                  {participants
+                    .filter((p) => missingByPerson[p.id]?.length)
+                    .map((p) => (
+                      <div key={p.id}>
+                        <a
+                          href={`#${participantAnchor(p.id)}`}
+                          className="font-medium text-obsessed underline decoration-gold/60 underline-offset-2 hover:text-dark-gold"
+                        >
+                          {p.fullName}
+                        </a>
+                        <ul className="mt-0.5 flex flex-col gap-1">
+                          {missingByPerson[p.id].map((m) => (
+                            <li key={m} className="flex items-start gap-1.5 text-warning-text">
+                              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {m}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  {contractMissing.length > 0 ? (
+                    <div>
+                      <p className="font-medium text-obsessed">Del contrato</p>
+                      <ul className="mt-0.5 flex flex-col gap-1">
+                        {contractMissing.map((m) => {
+                          const anchor = anchorFor(m);
+                          return (
+                            <li key={m} className="flex items-start gap-1.5 text-warning-text">
+                              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{" "}
+                              {anchor ? (
+                                <a href={`#${anchor}`} className="underline underline-offset-2 hover:text-obsessed">
+                                  {m}
+                                </a>
+                              ) : (
+                                m
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
                 <p className="mt-2 text-xs text-muted">
-                  Los datos personales de cada participante se capturan en la
-                  pestaña &quot;Participantes&quot;.
+                  Toca el nombre de una persona para ir a sus datos y completarlos aquí mismo. Al guardar, la validación se vuelve a revisar.
                 </p>
               </div>
             </div>
@@ -470,6 +528,16 @@ export function ContractDataTab({
         </Card>
       ) : null}
 
+      <ContractPeopleCard
+        expediente={expediente}
+        participants={participants}
+        missingByPerson={missingByPerson}
+        onSaved={async () => {
+          await reload();
+          loadSide();
+        }}
+      />
+
       {editable && fillable.length > 0 ? (
         <Card>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -495,7 +563,7 @@ export function ContractDataTab({
       <Card>
         <CardHeader title="Precio, firma y autorizaciones" />
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
+          <div id="contrato-precio" className="scroll-mt-24">
             {/* CC#38: importe con separadores de miles y moneda; el valor guardado no cambia. */}
             <MoneyInput
               disabled={!editable}
@@ -520,13 +588,28 @@ export function ContractDataTab({
               (informativo; no cambia este precio).
             </p>
           </div>
-          <Field
-            disabled={!editable}
-            label="Fecha de firma del contrato"
-            type="date"
-            value={data.contractSignatureDate}
-            onChange={(v) => setData2({ contractSignatureDate: v })}
-          />
+          <div id="contrato-fecha-firma" className="scroll-mt-24">
+            {/* CC#52: dato del contrato (no de una persona). Mientras no se firme es la fecha prevista. */}
+            <Field
+              disabled={!editable}
+              label="Fecha de firma del contrato (prevista)"
+              type="date"
+              value={data.contractSignatureDate}
+              onChange={(v) => setData2({ contractSignatureDate: v })}
+              hint="Es la fecha que aparece en el contrato."
+            />
+            {signed ? (
+              <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-success-text">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Firma realizada: todas las partes firmaron la versión {signed.versionNumber} el{" "}
+                {formatDate(signed.signedAt)}.
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-muted">
+                El contrato aún no se firma en el sistema: esta fecha es solo la prevista. Si se firmó fuera del sistema, sube el contrato firmado en
+                &quot;Contrato y firmas&quot;.
+              </p>
+            )}
+          </div>
           <Field
             disabled={!editable}
             label="Medios de publicidad autorizados por el cliente"
@@ -585,6 +668,7 @@ export function ContractDataTab({
         </div>
       </Card>
 
+      <div id="contrato-notificaciones" className="scroll-mt-24">
       <Card>
         <CardHeader title="Datos del cliente para notificaciones (cláusula décima segunda)" />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -607,10 +691,11 @@ export function ContractDataTab({
             value={data.notificationAddress}
             onChange={(v) => setData2({ notificationAddress: v })}
             span
-            hint="Si se deja vacío se usa el domicilio del propietario principal."
+            hint="Puede ser distinto del domicilio de los propietarios. Si se deja vacío, el contrato usa el domicilio del propietario principal."
           />
         </div>
       </Card>
+      </div>
 
       <Card>
         <CardHeader title="Características del inmueble (Anexo A)" />

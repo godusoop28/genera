@@ -19,7 +19,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ExpedienteContext } from "./page";
 
-function toRequest(p: ParticipantResponse): ParticipantRequest {
+export function toRequest(p: ParticipantResponse): ParticipantRequest {
   const { id: _id, ordinal: _ordinal, ...rest } = p;
   void _id;
   void _ordinal;
@@ -27,7 +27,7 @@ function toRequest(p: ParticipantResponse): ParticipantRequest {
 }
 
 /** Datos que el contrato necesita de cada participante (para avisar qué falta). */
-function missingFields(p: ParticipantResponse, isCompany: boolean): string[] {
+export function missingFields(p: ParticipantResponse, isCompany: boolean): string[] {
   const missing: string[] = [];
   if (!isCompany) {
     if (!p.nationality) missing.push("nacionalidad");
@@ -224,7 +224,7 @@ export function ParticipantsTab({ expediente, participants, reload }: Expediente
   );
 }
 
-function ParticipantModal({
+export function ParticipantModal({
   title,
   value,
   personType,

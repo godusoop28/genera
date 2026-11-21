@@ -427,7 +427,7 @@ class ExpedienteCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  e.propertyKey != null ? '${e.folio} · ${e.propertyKey}' : e.folio,
+                  e.folio,
                   style: TextStyle(fontFamily: 'GeistMono', fontSize: 12, color: c.muted, fontWeight: FontWeight.w500),
                 ),
               ),
@@ -435,42 +435,36 @@ class ExpedienteCard extends StatelessWidget {
             ],
           ),
           if (e.closingCompletedOn != null) ...[const SizedBox(height: 8), ClosedBadge(closedOn: e.closingCompletedOn!)],
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          // CC#49: nombre de la propiedad y clave primero; el dueño como dato complementario.
+          PropertyIdentity(propertyReference: e.propertyReference, propertyKey: e.propertyKey),
+          const SizedBox(height: 8),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 28,
+                height: 28,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: c.appBg, shape: BoxShape.circle),
-                child: Text(
-                  initials(e.ownerDisplayName),
-                  style: TextStyle(fontWeight: FontWeight.w600, color: c.fg),
-                ),
+                child: Text(initials(e.ownerDisplayName), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.fg)),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      e.ownerDisplayName.isEmpty ? 'Sin nombre' : e.ownerDisplayName,
-                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.fg),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Icon(Icons.home_outlined, size: 14, color: c.muted),
-                        const SizedBox(width: 4),
-                        Expanded(child: MutedText(_operationText(e), size: 12.5)),
-                      ],
-                    ),
-                  ],
+                child: Text(
+                  e.ownerDisplayName.isEmpty ? 'Dueño pendiente' : e.ownerDisplayName,
+                  style: TextStyle(fontSize: 13.5, color: c.muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(Icons.home_outlined, size: 14, color: c.muted),
+              const SizedBox(width: 4),
+              Expanded(child: MutedText(_operationText(e), size: 12.5)),
             ],
           ),
           const SizedBox(height: 12),
@@ -497,9 +491,7 @@ class ExpedienteCard extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  (e.propertyAddress?.isNotEmpty ?? false)
-                      ? e.propertyAddress!
-                      : ((e.propertyReference?.isNotEmpty ?? false) ? e.propertyReference! : 'Domicilio pendiente (se toma de los documentos)'),
+                  (e.propertyAddress?.isNotEmpty ?? false) ? e.propertyAddress! : 'Domicilio pendiente (se toma de los documentos)',
                   style: TextStyle(fontSize: 13, color: c.muted),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -558,35 +550,20 @@ class ExpedienteRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: c.appBg, shape: BoxShape.circle),
-              child: Text(
-                initials(e.ownerDisplayName),
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.fg),
-              ),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  PropertyIdentity(propertyReference: e.propertyReference, propertyKey: e.propertyKey, compact: true),
+                  const SizedBox(height: 4),
                   Text(
-                    e.ownerDisplayName.isEmpty ? 'Sin nombre' : e.ownerDisplayName,
-                    style: TextStyle(fontWeight: FontWeight.w600, color: c.fg),
-                    maxLines: 2,
+                    'Dueño: ${e.ownerDisplayName.isEmpty ? 'pendiente' : e.ownerDisplayName}',
+                    style: TextStyle(fontSize: 13, color: c.muted),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    e.propertyKey != null ? '${e.folio} · ${e.propertyKey}' : e.folio,
-                    style: TextStyle(fontFamily: 'GeistMono', fontSize: 12, color: c.muted),
-                  ),
-                  Text(
-                    (e.propertyAddress?.isNotEmpty ?? false)
-                        ? e.propertyAddress!
-                        : ((e.propertyReference?.isNotEmpty ?? false) ? e.propertyReference! : _operationText(e)),
+                    '${e.folio} · ${_operationText(e)}',
                     style: TextStyle(fontSize: 12, color: c.muted),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -609,6 +586,52 @@ class ExpedienteRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// CC#49: nombre de la propiedad (la referencia capturada al crear el expediente)
+/// y su clave (CC#27). Si falta alguno se indica como pendiente, sin inventarlo.
+class PropertyIdentity extends StatelessWidget {
+  const PropertyIdentity({super.key, required this.propertyReference, required this.propertyKey, this.compact = false});
+  final String? propertyReference;
+  final String? propertyKey;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final name = propertyReference?.trim() ?? '';
+    final key = propertyKey?.trim() ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name.isEmpty ? 'Nombre de la propiedad pendiente' : name,
+          style: TextStyle(
+            fontSize: compact ? 15 : 17,
+            fontWeight: FontWeight.w700,
+            fontStyle: name.isEmpty ? FontStyle.italic : FontStyle.normal,
+            color: name.isEmpty ? c.muted : c.fg,
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: key.isEmpty ? c.warningBg : Brand.gold.withValues(alpha: 0.2),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            key.isEmpty ? 'Clave pendiente' : key,
+            style: key.isEmpty
+                ? TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.warningText)
+                : TextStyle(fontFamily: 'GeistMono', fontSize: 13, fontWeight: FontWeight.w700, color: c.fg),
+          ),
+        ),
+      ],
     );
   }
 }

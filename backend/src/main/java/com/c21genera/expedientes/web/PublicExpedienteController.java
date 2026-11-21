@@ -18,6 +18,7 @@ import com.c21genera.publicaccess.PublicAccessTokenApi;
 import com.c21genera.publicaccess.PublicLinkRevokedException;
 import com.c21genera.shared.events.Actor;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -135,16 +136,20 @@ public class PublicExpedienteController {
    * de quién es cada documento (p. ej. dos representantes legales). Los
    * titulares persona física además declaran aquí su estado civil.
    */
-  public record PublicParticipantResponse(UUID id, String role, String displayName, CivilStatus civilStatus, MaritalRegime maritalRegime) {}
+  public record PublicParticipantResponse(
+      UUID id, String role, String displayName, CivilStatus civilStatus, MaritalRegime maritalRegime, String email, String phone) {
+
+    static PublicParticipantResponse of(ExpedienteParticipant p) {
+      return new PublicParticipantResponse(
+          p.getId(), p.getRole().name(), maskName(p.getFullName()), p.getCivilStatus(), p.details().maritalRegime(), p.details().email(), p.details().phone());
+    }
+  }
 
   @GetMapping("/participants")
   public List<PublicParticipantResponse> participants(@PathVariable String token) {
     UUID expedienteId = resolve(token);
     return expedienteService.participantsOf(expedienteId).stream()
-        .map(
-            p ->
-                new PublicParticipantResponse(
-                    p.getId(), p.getRole().name(), maskName(p.getFullName()), p.getCivilStatus(), p.details().maritalRegime()))
+        .map(PublicParticipantResponse::of)
         .toList();
   }
 
@@ -155,7 +160,16 @@ public class PublicExpedienteController {
       @PathVariable String token, @PathVariable UUID participantId, @Valid @RequestBody CivilStatusRequest request) {
     UUID expedienteId = resolve(token);
     ExpedienteParticipant p = expedienteService.declareCivilStatus(expedienteId, participantId, request.civilStatus(), request.maritalRegime());
-    return new PublicParticipantResponse(p.getId(), p.getRole().name(), maskName(p.getFullName()), p.getCivilStatus(), p.details().maritalRegime());
+    return PublicParticipantResponse.of(p);
+  }
+
+  public record ContactRequest(@Email @Size(max = 200) String email, @Size(max = 40) String phone) {}
+
+  /** CC#51: correo y teléfono de cada persona que interviene (para el contrato). */
+  @PutMapping("/participants/{participantId}/contact")
+  public PublicParticipantResponse declareContact(
+      @PathVariable String token, @PathVariable UUID participantId, @Valid @RequestBody ContactRequest request) {
+    return PublicParticipantResponse.of(expedienteService.declareContactByClient(resolve(token), participantId, request.email(), request.phone()));
   }
 
   public record OwnerNameRequest(@NotBlank @Size(max = 200) String fullName) {}
@@ -164,14 +178,14 @@ public class PublicExpedienteController {
   @PostMapping("/participants")
   public PublicParticipantResponse addCoOwner(@PathVariable String token, @Valid @RequestBody OwnerNameRequest request) {
     ExpedienteParticipant p = expedienteService.addCoOwnerByClient(resolve(token), request.fullName());
-    return new PublicParticipantResponse(p.getId(), p.getRole().name(), maskName(p.getFullName()), p.getCivilStatus(), p.details().maritalRegime());
+    return PublicParticipantResponse.of(p);
   }
 
   @PutMapping("/participants/{participantId}")
   public PublicParticipantResponse renameOwner(
       @PathVariable String token, @PathVariable UUID participantId, @Valid @RequestBody OwnerNameRequest request) {
     ExpedienteParticipant p = expedienteService.renameOwnerByClient(resolve(token), participantId, request.fullName());
-    return new PublicParticipantResponse(p.getId(), p.getRole().name(), maskName(p.getFullName()), p.getCivilStatus(), p.details().maritalRegime());
+    return PublicParticipantResponse.of(p);
   }
 
   @DeleteMapping("/participants/{participantId}")

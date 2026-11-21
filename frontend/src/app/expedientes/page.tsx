@@ -558,15 +558,42 @@ function operationLabel(item: ExpedienteOverviewItem) {
   return `${type} en ${operationLabels[e.operationType].toLowerCase()}`;
 }
 
+// CC#49: el "nombre de la propiedad" es la referencia capturada al crear el expediente
+// (la que ve el cliente en su liga) y la clave es la estructurada del CC#27. Si falta
+// alguno se dice que está pendiente; nunca se sustituye con otro dato.
+function PropertyIdentity({ item, compact = false }: { item: ExpedienteOverviewItem; compact?: boolean }) {
+  const e = item.expediente;
+  const name = e.propertyReference?.trim();
+  return (
+    <div className="min-w-0">
+      <h2
+        className={cn("line-clamp-2 break-words font-semibold leading-snug text-obsessed", compact ? "text-base" : "text-lg")}
+        title={name || undefined}
+      >
+        {name ? name : <span className="italic text-muted">Nombre de la propiedad pendiente</span>}
+      </h2>
+      <p className="mt-1">
+        {e.propertyKey ? (
+          <span className="inline-flex items-center rounded-md bg-gold/20 px-2 py-0.5 font-mono text-sm font-semibold tracking-wide text-obsessed">
+            <span className="sr-only">Clave: </span>
+            {e.propertyKey}
+          </span>
+        ) : (
+          <span className="inline-flex items-center rounded-md border border-dashed border-warning-text/40 bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning-text">
+            Clave pendiente
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
 function ExpedienteCard({ item }: { item: ExpedienteOverviewItem }) {
   const e = item.expediente;
   return (
     <article className="group flex h-full flex-col rounded-xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(36,39,35,0.04)] transition-shadow duration-200 hover:shadow-md">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <span className="font-mono text-xs font-medium tracking-wide text-muted">
-          {e.folio}
-          {e.propertyKey ? <span className="ml-2 font-semibold text-obsessed">{e.propertyKey}</span> : null}
-        </span>
+        <span className="font-mono text-xs font-medium tracking-wide text-muted">{e.folio}</span>
         <span className="flex flex-wrap items-center gap-1.5">
           {e.archivedAt ? <ArchivedBadge /> : null}
           {e.closingCompletedOn ? <ClosedBadge closedOn={e.closingCompletedOn} /> : null}
@@ -574,19 +601,22 @@ function ExpedienteCard({ item }: { item: ExpedienteOverviewItem }) {
         </span>
       </div>
 
-      <div className="mt-4 flex items-start gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-app-bg text-sm font-semibold text-obsessed" aria-hidden>
-          {initials(e.ownerDisplayName)}
-        </span>
-        <div className="min-w-0">
-          <h2 className="line-clamp-2 break-words text-base font-semibold leading-snug text-obsessed" title={e.ownerDisplayName}>
-            {e.ownerDisplayName || "Sin nombre"}
-          </h2>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted">
-            <Home className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            {operationLabel(item)}
-          </p>
-        </div>
+      {/* CC#49: primero el nombre de la propiedad y su clave; el dueño queda como dato complementario. */}
+      <div className="mt-3 min-w-0">
+        <PropertyIdentity item={item} />
+        <p className="mt-2 flex items-center gap-2 text-sm text-muted">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-app-bg text-[11px] font-semibold text-obsessed" aria-hidden>
+            {initials(e.ownerDisplayName)}
+          </span>
+          <span className="min-w-0 truncate" title={e.ownerDisplayName}>
+            <span className="sr-only">Dueño: </span>
+            {e.ownerDisplayName || <span className="italic">Dueño pendiente</span>}
+          </span>
+        </p>
+        <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+          <Home className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          {operationLabel(item)}
+        </p>
       </div>
 
       <div className="mt-4 space-y-3 border-t border-border pt-4">
@@ -599,8 +629,8 @@ function ExpedienteCard({ item }: { item: ExpedienteOverviewItem }) {
         </p>
         <p className="flex items-start gap-2 text-sm text-muted">
           <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span className="line-clamp-2 break-words" title={e.propertyAddress ?? e.propertyReference ?? undefined}>
-            {e.propertyAddress || e.propertyReference || "Domicilio pendiente (se toma de los documentos)"}
+          <span className="line-clamp-2 break-words" title={e.propertyAddress ?? undefined}>
+            {e.propertyAddress || "Domicilio pendiente (se toma de los documentos)"}
           </span>
         </p>
         <div className="flex items-start gap-2">
@@ -619,7 +649,7 @@ function ExpedienteCard({ item }: { item: ExpedienteOverviewItem }) {
         <Link
           href={`/expedientes/${e.id}`}
           className="inline-flex min-h-9 items-center gap-1 rounded-lg px-1 text-sm font-medium text-dark-gold transition-colors duration-150 hover:text-obsessed focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold/30"
-          aria-label={`Ver expediente ${e.folio} de ${e.ownerDisplayName}`}
+          aria-label={`Ver expediente ${e.folio}: ${e.propertyReference ?? "propiedad sin nombre"}${e.propertyKey ? ` (${e.propertyKey})` : ""}, dueño ${e.ownerDisplayName}`}
         >
           Ver expediente
           <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
@@ -633,7 +663,7 @@ function ExpedienteList({ items }: { items: ExpedienteOverviewItem[] }) {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(36,39,35,0.04)]">
       <div className="hidden grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] gap-4 border-b border-border bg-app-bg px-5 py-3 text-xs font-medium uppercase tracking-wide text-muted lg:grid">
-        <span>Cliente</span>
+        <span>Propiedad y dueño</span>
         <span>Estado</span>
         <span>Documentos</span>
         <span>Actualizado</span>
@@ -647,25 +677,20 @@ function ExpedienteList({ items }: { items: ExpedienteOverviewItem[] }) {
               key={e.id}
               className="grid grid-cols-1 gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:items-center lg:gap-4"
             >
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-app-bg text-xs font-semibold text-obsessed" aria-hidden>
-                  {initials(e.ownerDisplayName)}
-                </span>
-                <div className="min-w-0">
-                  <p className="line-clamp-2 break-words font-semibold text-obsessed" title={e.ownerDisplayName}>
-                    {e.ownerDisplayName || "Sin nombre"}
+              <div className="min-w-0">
+                <PropertyIdentity item={item} compact />
+                <p className="mt-1 truncate text-sm text-muted" title={e.ownerDisplayName}>
+                  <span className="text-xs">Dueño: </span>
+                  {e.ownerDisplayName || <span className="italic">pendiente</span>}
+                </p>
+                <p className="truncate text-xs text-muted">
+                  <span className="font-mono">{e.folio}</span> · {operationLabel(item)} · {e.assignedAdvisorName ?? "Sin asesor asignado"}
+                </p>
+                {e.propertyAddress ? (
+                  <p className="truncate text-xs text-muted" title={e.propertyAddress}>
+                    {e.propertyAddress}
                   </p>
-                  <p className="font-mono text-xs text-muted">
-                    {e.folio}
-                    {e.propertyKey ? <span className="ml-2 font-semibold text-obsessed">{e.propertyKey}</span> : null}
-                  </p>
-                  <p className="truncate text-xs text-muted">
-                    {operationLabel(item)} · {e.assignedAdvisorName ?? "Sin asesor asignado"}
-                  </p>
-                  <p className="truncate text-xs text-muted" title={e.propertyAddress ?? e.propertyReference ?? undefined}>
-                    {e.propertyAddress || e.propertyReference || operationLabel(item)}
-                  </p>
-                </div>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {e.archivedAt ? <ArchivedBadge /> : null}
@@ -680,7 +705,7 @@ function ExpedienteList({ items }: { items: ExpedienteOverviewItem[] }) {
               <Link
                 href={`/expedientes/${e.id}`}
                 className="inline-flex min-h-9 items-center gap-1 justify-self-start rounded-lg text-sm font-medium text-dark-gold hover:text-obsessed focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold/30 lg:justify-self-end"
-                aria-label={`Ver expediente ${e.folio} de ${e.ownerDisplayName}`}
+                aria-label={`Ver expediente ${e.folio}: ${e.propertyReference ?? "propiedad sin nombre"}${e.propertyKey ? ` (${e.propertyKey})` : ""}, dueño ${e.ownerDisplayName}`}
               >
                 Ver expediente <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>

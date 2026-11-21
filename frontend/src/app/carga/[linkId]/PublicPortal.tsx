@@ -21,6 +21,7 @@ import { markDocumentPrepDone } from "@/lib/api/surveys";
 import {
   addPublicCoOwner,
   declareCivilStatus,
+  declareParticipantContact,
   getClientData,
   getPublicExpediente,
   getPublicPrivacyStatus,
@@ -73,6 +74,7 @@ import {
   CheckCircle2,
   FileText,
   HelpCircle,
+  Home,
   Loader2,
   MapPin,
   Pencil,
@@ -81,6 +83,7 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  UserRound,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -698,11 +701,14 @@ function PrivacyStep({
 interface ClientDataDraft {
   email: string;
   phone: string;
+  /** CC#51: domicilio para recibir avisos (puede ser distinto de otros domicilios). */
+  notificationAddress?: string;
   /** CC#34: valor crudo ("4500000"); "" = vacío. Ausente en borradores anteriores. */
   suggestedPrice?: string;
   civil: Record<
     string,
-    Pick<PublicParticipantResponse, "civilStatus" | "maritalRegime">
+    Pick<PublicParticipantResponse, "civilStatus" | "maritalRegime"> &
+      Partial<Pick<PublicParticipantResponse, "email" | "phone">>
   >;
 }
 
@@ -724,6 +730,8 @@ function ClientDataStep({
   const [loaded, setLoaded] = useState(false);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  // CC#51: domicilio para avisos del contrato (cláusula de notificaciones).
+  const [notificationAddress, setNotificationAddress] = useState("");
   // CC#34: precio de venta sugerido por el cliente (opcional e informativo).
   const [suggestedPrice, setSuggestedPrice] = useState("");
   const [participants, setParticipants] = useState<PublicParticipantResponse[]>(
@@ -766,6 +774,9 @@ function ClientDataStep({
         }
         setEmail(draft?.email ?? d.email ?? "");
         setPhone(draft?.phone ?? d.phone ?? "");
+        setNotificationAddress(
+          draft?.notificationAddress ?? d.notificationAddress ?? "",
+        );
         setSuggestedPrice(
           draft?.suggestedPrice ?? moneyToRaw(d.suggestedPrice),
         );
@@ -808,12 +819,18 @@ function ClientDataStep({
         civil: Object.fromEntries(
           participants.map((p) => [
             p.id,
-            { civilStatus: p.civilStatus, maritalRegime: p.maritalRegime },
+            {
+              civilStatus: p.civilStatus,
+              maritalRegime: p.maritalRegime,
+              email: p.email,
+              phone: p.phone,
+            },
           ]),
         ),
+        notificationAddress,
       } satisfies ClientDataDraft),
     );
-  }, [loaded, email, phone, suggestedPrice, participants]);
+  }, [loaded, email, phone, notificationAddress, suggestedPrice, participants]);
 
   const setParticipant = (
     id: string,
@@ -886,10 +903,11 @@ function ClientDataStep({
           ? {
               email,
               phone,
+              notificationAddress: notificationAddress.trim(),
               suggestedPrice: suggestedPrice || null,
               clearSuggestedPrice: suggestedPrice === "",
             }
-          : { email, phone },
+          : { email, phone, notificationAddress: notificationAddress.trim() },
       );
       for (const p of participants) {
         if (p.civilStatus) {
@@ -898,6 +916,20 @@ function ClientDataStep({
             p.id,
             p.civilStatus,
             p.civilStatus === "CASADO" ? p.maritalRegime : null,
+          );
+        }
+        // CC#51: el contacto queda en los datos de cada persona para el contrato.
+        // El titular principal usa el correo y teléfono de arriba si no captura otros.
+        const personEmail =
+          p.email?.trim() || (p.role === "OWNER" ? email.trim() : "");
+        const personPhone =
+          p.phone?.trim() || (p.role === "OWNER" ? phone.trim() : "");
+        if (personEmail || personPhone) {
+          await declareParticipantContact(
+            token,
+            p.id,
+            personEmail || null,
+            personPhone || null,
           );
         }
       }
@@ -918,7 +950,7 @@ function ClientDataStep({
     <Card>
       <CardHeader
         title="Tus datos"
-        description="Los usamos para avisarte del avance de tu expediente y para saber qué documentos pedirte."
+        description="Los usamos para avisarte del avance de tu expediente, saber qué documentos pedirte y preparar tu contrato."
       />
       {!loaded ? (
         <p className="text-sm text-muted">{error ?? "Cargando…"}</p>
@@ -949,6 +981,27 @@ function ClientDataStep({
                 className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-gold"
               />
             </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="notification-address"
+                className="mb-1 block text-xs font-medium tracking-wide text-muted uppercase"
+              >
+                Domicilio para recibir avisos
+              </label>
+              <textarea
+                id="notification-address"
+                value={notificationAddress}
+                onChange={(e) => setNotificationAddress(e.target.value)}
+                rows={2}
+                maxLength={500}
+                placeholder="Calle, número, colonia, municipio, estado y código postal"
+                className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-gold"
+              />
+              <p className="mt-1 text-xs text-muted">
+                Es donde te harán llegar los avisos del contrato. Puede ser
+                distinto del domicilio del inmueble o del de tu identificación.
+              </p>
+            </div>
           </div>
 
           {asksSuggestedPrice ? (
@@ -972,10 +1025,11 @@ function ClientDataStep({
           {personType === "FISICA" && participants.length > 0 ? (
             <div className="border-t border-border pt-4">
               <p className="text-sm font-medium text-obsessed">
-                Propietarios y su estado civil
+                Propietarios: estado civil y contacto
               </p>
               <p className="mb-3 text-xs text-muted">
-                Si alguno está casado se le pedirá su acta de matrimonio.
+                Indica los datos de cada persona; se usan en su contrato. Si
+                alguno está casado se le pedirá su acta de matrimonio.
                 {ownersEditable
                   ? " Si falta o sobra un propietario, o un nombre está mal, corrígelo aquí: te pediremos los documentos que hagan falta."
                   : ""}
@@ -1090,6 +1144,31 @@ function ClientDataStep({
                         ))}
                       </select>
                     ) : null}
+                    {/* CC#51: contacto de cada persona (el titular principal puede dejarlo igual al de arriba). */}
+                    {p.role !== "OWNER" ? (
+                      <div className="grid gap-2 sm:col-span-3 sm:grid-cols-2">
+                        <input
+                          type="email"
+                          aria-label={`Correo electrónico de ${p.displayName}`}
+                          value={p.email ?? ""}
+                          onChange={(e) =>
+                            setParticipant(p.id, { email: e.target.value })
+                          }
+                          placeholder={`Correo de ${p.displayName}`}
+                          className="rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-gold"
+                        />
+                        <input
+                          type="tel"
+                          aria-label={`Teléfono de ${p.displayName}`}
+                          value={p.phone ?? ""}
+                          onChange={(e) =>
+                            setParticipant(p.id, { phone: e.target.value })
+                          }
+                          placeholder={`Teléfono de ${p.displayName}`}
+                          className="rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-gold"
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -1148,12 +1227,19 @@ function ClientDataStep({
 
           {error ? <p className="text-sm text-danger-text">{error}</p> : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <SaveStatus status={draftStatus} lastSavedAt={draftSavedAt} />
+            <div className="flex flex-col gap-1">
+              <SaveStatus status={draftStatus} lastSavedAt={draftSavedAt} />
+              <p className="text-xs text-muted">
+                Guardar tus datos no equivale a aceptar ni firmar el aviso de
+                privacidad.
+              </p>
+            </div>
             <Button
               size="lg"
               disabled={
                 !email.trim() ||
                 !phone.trim() ||
+                !notificationAddress.trim() ||
                 civilStatusMissing ||
                 Boolean(suggestedPriceError) ||
                 submitting
@@ -1293,19 +1379,12 @@ function DocumentsStep({
         {documents === null ? (
           <p className="text-sm text-muted">Cargando…</p>
         ) : (
-          <div className="flex flex-col gap-3">
-            {now.map((doc) => (
-              <PublicDocumentRow
-                key={doc.id}
-                token={token}
-                document={doc}
-                participantName={
-                  doc.participantId ? names[doc.participantId] : undefined
-                }
-                onUploaded={load}
-              />
-            ))}
-          </div>
+          <DocumentGroups
+            token={token}
+            documents={now}
+            participants={participants}
+            onUploaded={load}
+          />
         )}
       </Card>
 
@@ -1315,19 +1394,12 @@ function DocumentsStep({
             title="Puedes subirlos después"
             description="Tu asesor no los necesita todavía: súbelos cuando los tengas, desde esta misma liga. No impiden que envíes lo de arriba."
           />
-          <div className="flex flex-col gap-3">
-            {later.map((doc) => (
-              <PublicDocumentRow
-                key={doc.id}
-                token={token}
-                document={doc}
-                participantName={
-                  doc.participantId ? names[doc.participantId] : undefined
-                }
-                onUploaded={load}
-              />
-            ))}
-          </div>
+          <DocumentGroups
+            token={token}
+            documents={later}
+            participants={participants}
+            onUploaded={load}
+          />
         </Card>
       ) : null}
 
@@ -1481,6 +1553,100 @@ function DocumentsStep({
           equipo lo revisará automáticamente; no necesitas volver a enviar.
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * CC#50: los documentos se agrupan por persona y al final los de la propiedad, cada grupo con un
+ * título grande y distinto de los nombres de documento, para que se vea a quién corresponde cada uno.
+ */
+function DocumentGroups({
+  token,
+  documents,
+  participants,
+  onUploaded,
+}: {
+  token: string;
+  documents: PublicDocumentResponse[];
+  participants: PublicParticipantResponse[];
+  onUploaded: () => void;
+}) {
+  const known = new Set(participants.map((p) => p.id));
+  const groups = [
+    ...participants.map((p) => ({
+      key: p.id,
+      kind: "person" as const,
+      title: p.displayName,
+      subtitle: participantRoleLabels[p.role],
+      docs: documents.filter((d) => d.participantId === p.id),
+    })),
+    {
+      key: "property",
+      kind: "property" as const,
+      title: "Inmueble",
+      subtitle: undefined,
+      docs: documents.filter(
+        (d) => !d.participantId || !known.has(d.participantId),
+      ),
+    },
+  ].filter((g) => g.docs.length > 0);
+
+  return (
+    <div className="flex flex-col gap-7">
+      {groups.map((g) => {
+        const pending = g.docs.filter((d) => d.status === "PENDING").length;
+        return (
+          <section key={g.key} aria-labelledby={`public-docs-${g.key}`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-l-4 border-gold bg-app-bg px-3 py-2.5 sm:px-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold/25 text-dark-gold"
+                  aria-hidden
+                >
+                  {g.kind === "person" ? (
+                    <UserRound className="h-5 w-5" />
+                  ) : (
+                    <Home className="h-5 w-5" />
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    {g.kind === "person"
+                      ? `Documentos de la persona${g.subtitle ? ` · ${g.subtitle}` : ""}`
+                      : "Documentos de la propiedad"}
+                  </p>
+                  <h3
+                    id={`public-docs-${g.key}`}
+                    className="break-words text-lg font-semibold leading-snug text-obsessed"
+                  >
+                    {g.title}
+                  </h3>
+                </div>
+              </div>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  pending > 0
+                    ? "bg-warning-bg text-warning-text"
+                    : "bg-success-bg text-success-text"
+                }`}
+              >
+                {pending > 0 ? `${pending} por subir` : "Todo subido"}
+              </span>
+            </div>
+            <div className="flex flex-col gap-3">
+              {g.docs.map((doc) => (
+                <PublicDocumentRow
+                  key={doc.id}
+                  token={token}
+                  document={doc}
+                  onUploaded={onUploaded}
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -1705,8 +1871,8 @@ function PublicDocumentRow({
       className={`rounded-lg border p-3 ${needsFix ? "border-warning-text/40" : "border-border"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span className="text-sm font-medium text-obsessed">
+        <div className="min-w-0">
+          <span className="break-words text-[15px] font-medium text-obsessed">
             {doc.customName ?? documentTypeLabel(doc.type)}
           </span>
           {participantName ? (

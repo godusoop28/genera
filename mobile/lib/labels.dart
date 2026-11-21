@@ -97,7 +97,7 @@ const returnReasonLabels = {
 };
 
 const contractStatusLabels = {
-  'DRAFT_INCOMPLETE': 'Borrador incompleto (no se puede firmar)',
+  'DRAFT_INCOMPLETE': 'Borrador — no listo para firma',
   'GENERATED': 'Enviado a firma',
   'PARTIALLY_SIGNED': 'Firmado parcialmente',
   'SIGNED': 'Firmado por todas las partes',

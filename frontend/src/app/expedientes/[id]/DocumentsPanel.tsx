@@ -82,6 +82,8 @@ import {
   Trash2,
   Upload,
   X,
+  Home,
+  UserRound,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NotaryStagesPanel } from "./NotaryStagesPanel";
@@ -209,12 +211,14 @@ export function DocumentsPanel({
       .sort((a, b) => a.ordinal - b.ordinal)
       .map((p) => ({
         key: p.id,
+        kind: "person" as const,
         title: p.fullName,
         subtitle: participantRoleLabels[p.role],
         docs: filtered.filter((d) => d.participantId === p.id),
       })),
     {
       key: "inmueble",
+      kind: "property" as const,
       title:
         expediente.personType === "MORAL" ? "Inmueble y empresa" : "Inmueble",
       subtitle: undefined,
@@ -335,7 +339,7 @@ export function DocumentsPanel({
                 No hay documentos con este filtro.
               </p>
             ) : null}
-            <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-8">
               {groups.map((group) => {
                 const groupPending = group.docs.filter(isPending).length;
                 return (
@@ -343,24 +347,39 @@ export function DocumentsPanel({
                     key={group.key}
                     aria-labelledby={`docs-${group.key}`}
                   >
-                    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border pb-2">
-                      <h3
-                        id={`docs-${group.key}`}
-                        className="min-w-0 break-words text-sm font-semibold text-obsessed"
-                      >
-                        {group.title}
-                        {group.subtitle ? (
-                          <span className="ml-2 text-xs font-normal text-muted">
-                            {group.subtitle}
-                          </span>
-                        ) : null}
-                      </h3>
+                    {/* CC#50: el título de cada sección (persona o propiedad) destaca sobre los nombres de documento. */}
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border-l-4 border-gold bg-app-bg px-3 py-2.5 sm:px-4">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold/25 text-dark-gold"
+                          aria-hidden
+                        >
+                          {group.kind === "person" ? (
+                            <UserRound className="h-5 w-5" />
+                          ) : (
+                            <Home className="h-5 w-5" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            {group.kind === "person"
+                              ? `Documentos de la persona${group.subtitle ? ` · ${group.subtitle}` : ""}`
+                              : "Documentos de la propiedad"}
+                          </p>
+                          <h3
+                            id={`docs-${group.key}`}
+                            className="min-w-0 break-words text-lg font-semibold leading-snug text-obsessed"
+                          >
+                            {group.title}
+                          </h3>
+                        </div>
+                      </div>
                       <span
                         className={cn(
-                          "text-xs font-medium",
+                          "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold",
                           groupPending > 0
-                            ? "text-warning-text"
-                            : "text-success-text",
+                            ? "bg-warning-bg text-warning-text"
+                            : "bg-success-bg text-success-text",
                         )}
                       >
                         {groupPending > 0

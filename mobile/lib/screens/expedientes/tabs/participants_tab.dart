@@ -38,6 +38,64 @@ const _participantFieldLabels = {
   'address': 'Domicilio',
 };
 
+/// Hoja para agregar o corregir un participante (también la usa «Datos del contrato», CC#52).
+Future<void> showParticipantEditor(
+  BuildContext context,
+  ExpedienteCtx ctx,
+  Participant? existing,
+  String role,
+  Map<String, Detected>? found, {
+  String? title,
+  String defaultReason = '',
+}) async {
+  final value = existing?.copy() ?? Participant(role: role);
+  var reason = '';
+  var busy = false;
+  final personType = ctx.expediente.personType;
+  var version = 0;
+  await showAppSheet(
+    context,
+    title: title ?? (existing != null ? 'Editar participante' : 'Agregar participante'),
+    builder: (sheet, setSheet) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, key: ValueKey(version), children: [
+      _DetectedParticipantData(
+        value: value,
+        detected: found,
+        onApply: (entries) => setSheet(() {
+          for (final e in entries) {
+            value.setField(e.key, e.value.value);
+          }
+          version++;
+        }),
+      ),
+      ParticipantFields(value: value, personType: personType, onChanged: () => setSheet(() {})),
+      const SizedBox(height: 14),
+      AppTextField(label: 'Motivo del cambio (queda en la bitácora)', hint: 'Ej. Captura de datos de la identificación', onChanged: (v) => reason = v),
+    ]),
+    footer: (sheet, setSheet) => [
+      Btn('Cancelar', variant: BtnVariant.ghost, onPressed: () => Navigator.pop(sheet)),
+      Btn('Guardar', loading: busy, onPressed: value.fullName.trim().isEmpty
+          ? null
+          : () async {
+              setSheet(() => busy = true);
+              final why = reason.trim().isEmpty ? defaultReason : reason.trim();
+              try {
+                if (existing?.id != null) {
+                  await api.updateParticipant(ctx.expediente.id, existing!.id!, value.toRequest(), why);
+                } else {
+                  await api.addParticipant(ctx.expediente.id, value.toRequest(), why);
+                }
+                if (sheet.mounted) Navigator.pop(sheet);
+                if (context.mounted) showToast(context, 'Participante guardado. Los documentos requeridos se actualizaron.');
+                await ctx.reload();
+              } catch (err) {
+                setSheet(() => busy = false);
+                if (context.mounted) showToast(context, errorText(err));
+              }
+            }),
+    ],
+  );
+}
+
 class ParticipantsTab extends StatefulWidget {
   const ParticipantsTab({super.key, required this.ctx});
   final ExpedienteCtx ctx;
@@ -73,54 +131,8 @@ class _ParticipantsTabState extends State<ParticipantsTab> {
     }
   }
 
-  Future<void> edit(Participant? existing, String role) async {
-    final value = existing?.copy() ?? Participant(role: role);
-    var reason = '';
-    var busy = false;
-    final personType = ctx.expediente.personType;
-    final found = existing?.id != null ? detected?.participants[existing!.id] : null;
-    var version = 0;
-    await showAppSheet(
-      context,
-      title: existing != null ? 'Editar participante' : 'Agregar participante',
-      builder: (sheet, setSheet) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, key: ValueKey(version), children: [
-        _DetectedParticipantData(
-          value: value,
-          detected: found,
-          onApply: (entries) => setSheet(() {
-            for (final e in entries) {
-              value.setField(e.key, e.value.value);
-            }
-            version++;
-          }),
-        ),
-        ParticipantFields(value: value, personType: personType, onChanged: () => setSheet(() {})),
-        const SizedBox(height: 14),
-        AppTextField(label: 'Motivo del cambio (queda en la bitácora)', hint: 'Ej. Captura de datos de la identificación', onChanged: (v) => reason = v),
-      ]),
-      footer: (sheet, setSheet) => [
-        Btn('Cancelar', variant: BtnVariant.ghost, onPressed: () => Navigator.pop(sheet)),
-        Btn('Guardar', loading: busy, onPressed: value.fullName.trim().isEmpty
-            ? null
-            : () async {
-                setSheet(() => busy = true);
-                try {
-                  if (existing?.id != null) {
-                    await api.updateParticipant(ctx.expediente.id, existing!.id!, value.toRequest(), reason.trim());
-                  } else {
-                    await api.addParticipant(ctx.expediente.id, value.toRequest(), reason.trim());
-                  }
-                  if (sheet.mounted) Navigator.pop(sheet);
-                  if (mounted) showToast(context, 'Participante guardado. Los documentos requeridos se actualizaron.');
-                  await ctx.reload();
-                } catch (err) {
-                  setSheet(() => busy = false);
-                  if (mounted) showToast(context, errorText(err));
-                }
-              }),
-      ],
-    );
-  }
+  Future<void> edit(Participant? existing, String role) =>
+      showParticipantEditor(context, ctx, existing, role, existing?.id != null ? detected?.participants[existing!.id] : null);
 
   @override
   Widget build(BuildContext context) {

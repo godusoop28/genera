@@ -8,12 +8,14 @@ import '../../../api/api.dart' as api;
 import '../../../api/client.dart';
 import '../../../api/models.dart';
 import '../../../detected_data.dart';
+import '../../../labels.dart';
 import '../../../money.dart';
 import '../../../property_services.dart';
 import '../../../state/auth.dart';
 import '../../../ui/money_field.dart';
 import '../../../ui/widgets.dart';
 import '../expediente_detail_screen.dart';
+import 'participants_tab.dart' show showParticipantEditor;
 
 const _housingChecklist = [
   ('LICENSES', 'Autorizaciones, licencias y permisos de construcción, especificaciones técnicas, materiales, seguridad, uso de suelo y servicios'),
@@ -322,6 +324,18 @@ class _ContractDataTabState extends State<ContractDataTab> {
         );
 
     final fill = fillable;
+    // CC#52: faltantes por persona (el nombre más largo gana, por si uno contiene a otro).
+    final byLength = [...widget.ctx.participants]..sort((a, b) => b.fullName.length.compareTo(a.fullName.length));
+    final byPerson = <String?, List<String>>{};
+    final contractMissing = <String>[];
+    for (final m in readiness?.missingData ?? const <String>[]) {
+      final who = byLength.where((p) => p.fullName.trim().isNotEmpty && m.toLowerCase().contains(p.fullName.trim().toLowerCase())).firstOrNull;
+      if (who != null) {
+        byPerson.putIfAbsent(who.id, () => []).add(m);
+      } else {
+        contractMissing.add(m);
+      }
+    }
     return TabBody(
         children: [
           if (readiness != null)
@@ -341,12 +355,40 @@ class _ContractDataTabState extends State<ContractDataTab> {
                   const SizedBox(height: 12),
                   const SectionTitle('Datos del contrato'),
                   if (readiness!.missingData.isEmpty) Text('Completos.', style: TextStyle(color: c.successText)),
-                  for (final m in readiness!.missingData) _alertLine(c, m),
+                  // CC#52: los faltantes se agrupan por persona; abajo se completan en su tarjeta.
+                  for (final p in widget.ctx.participants)
+                    if ((byPerson[p.id] ?? const []).isNotEmpty) ...[
+                      Padding(padding: const EdgeInsets.only(top: 6, bottom: 2), child: Text(p.fullName, style: TextStyle(fontWeight: FontWeight.w600, color: c.fg))),
+                      for (final m in byPerson[p.id]!) _alertLine(c, m),
+                    ],
+                  if (contractMissing.isNotEmpty) ...[
+                    Padding(padding: const EdgeInsets.only(top: 6, bottom: 2), child: Text('Del contrato', style: TextStyle(fontWeight: FontWeight.w600, color: c.fg))),
+                    for (final m in contractMissing) _alertLine(c, m),
+                  ],
                   const SizedBox(height: 6),
-                  const MutedText('Los datos personales de cada participante se capturan en la pestaña "Participantes".', size: 12),
+                  const MutedText('Completa los datos de cada persona en «Datos de cada persona para el contrato», aquí abajo.', size: 12),
                 ],
               ]),
             ),
+          // CC#52: datos que el contrato pide de cada persona, editables aquí mismo.
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const CardHeader(
+                title: 'Datos de cada persona para el contrato',
+                description: 'Revisa lo que se tomó de los documentos y completa o corrige lo que falte. Guardar no marca el aviso de privacidad como aceptado.',
+              ),
+              for (final p in [...widget.ctx.participants]..sort((a, b) => a.ordinal.compareTo(b.ordinal)))
+                _PersonContractData(
+                  participant: p,
+                  isCompany: e.personType == 'MORAL' && p.role == 'OWNER',
+                  reported: byPerson[p.id] ?? const [],
+                  onEdit: editable
+                      ? () => showParticipantEditor(context, widget.ctx, p, p.role, p.id != null ? dd?.participants[p.id] : null,
+                          title: 'Datos para el contrato — ${p.fullName}', defaultReason: 'Datos completados para el contrato')
+                      : null,
+                ),
+            ]),
+          ),
           if (editable && fill.isNotEmpty)
             AppCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -379,7 +421,9 @@ class _ContractDataTabState extends State<ContractDataTab> {
                   size: 12,
                 ),
               ),
-              field('Fecha de firma del contrato', d['contractSignatureDate'], (v) => setData('contractSignatureDate', v.isEmpty ? null : v), date: true),
+              // CC#52: dato del contrato; mientras no se firme es la fecha prevista.
+              field('Fecha de firma del contrato (prevista)', d['contractSignatureDate'], (v) => setData('contractSignatureDate', v.isEmpty ? null : v),
+                  date: true, hint: 'Es la fecha que aparece en el contrato. Hasta que todas las partes firmen, es solo la prevista.'),
               field('Medios de publicidad autorizados por el cliente', legal!['advertisingMedia'], (v) => changed(() => legal = {...legal!, 'advertisingMedia': v}),
                   hint: 'Ej. portales inmobiliarios, redes sociales y letrero en el inmueble.'),
               Padding(
@@ -653,6 +697,87 @@ class _ServicesField extends StatelessWidget {
           hint: 'Servicios que no están en la lista',
           onChanged: (v) => onChanged(formatServices(sel.selected, v)),
         ),
+      ]),
+    );
+  }
+}
+
+
+/// CC#52: tarjeta con los datos de una persona que pide el contrato; lo que falta se marca.
+class _PersonContractData extends StatelessWidget {
+  const _PersonContractData({required this.participant, required this.isCompany, required this.reported, required this.onEdit});
+  final Participant participant;
+  final bool isCompany;
+  final List<String> reported;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    final p = participant;
+    final owner = p.role == 'OWNER' || p.role == 'CO_OWNER';
+    final rows = <(String, String?, bool)>[
+      if (isCompany) ...[
+        ('RFC', p.rfc, true),
+      ] else ...[
+        ('Nacionalidad', p.nationality, true),
+        if (owner) ('Estado civil', p.civilStatus == null ? null : label(civilStatusLabels, p.civilStatus), true),
+        ('Fecha de nacimiento', p.birthDate == null ? null : formatDate(p.birthDate), true),
+        ('Tipo de identificación', p.idDocumentType == null ? null : label(idDocumentLabels, p.idDocumentType), true),
+        ('Folio de identificación', p.idDocumentNumber, true),
+        ('Autoridad emisora', p.idDocumentIssuer, true),
+      ],
+      ('Correo electrónico', p.email, false),
+      ('Teléfono', p.phone, false),
+      ('Domicilio', p.address, owner),
+    ];
+    final incomplete = reported.isNotEmpty || rows.any((r) => r.$3 && (r.$2 == null || r.$2!.isEmpty));
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: incomplete ? c.warningText.withValues(alpha: 0.4) : c.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p.fullName, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.fg)),
+              MutedText(isCompany ? companyOwnerLabel : label(participantRoleLabels, p.role), size: 12),
+            ]),
+          ),
+          AppBadge(incomplete ? 'Faltan datos' : 'Datos completos', tone: incomplete ? Tone.warning : Tone.success),
+        ]),
+        const SizedBox(height: 8),
+        for (final r in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 150, child: MutedText(r.$1, size: 12.5)),
+              Expanded(
+                child: Text(
+                  (r.$2 == null || r.$2!.isEmpty) ? (r.$3 ? 'Falta' : 'Sin capturar') : r.$2!,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: (r.$2 == null || r.$2!.isEmpty) && r.$3 ? FontWeight.w600 : FontWeight.w400,
+                    color: (r.$2 == null || r.$2!.isEmpty) ? (r.$3 ? c.warningText : c.muted) : c.fg,
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        if (reported.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          for (final m in reported) Text('• $m', style: TextStyle(fontSize: 12, color: c.warningText)),
+        ],
+        if (onEdit != null) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Btn(incomplete ? 'Completar o corregir' : 'Corregir', icon: Icons.edit_outlined, variant: BtnVariant.secondary, onPressed: onEdit),
+          ),
+        ],
       ]),
     );
   }

@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/Modal";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { useToast } from "@/components/ui/Toast";
 import { listAdvisors } from "@/lib/api/crm";
+import { listPropertyExpedientes } from "@/lib/api/listing-link";
 import { deleteProperty, getCaptured, retryPropertySync, updateProperty, type CapturedProperty } from "@/lib/api/properties";
 import { ONLINE21_BASE_URL, formatDateTime } from "@/lib/crm/labels";
 import { contractLabels, operationLabels, priceOf, subtypeLabel, typeLabels } from "@/lib/crm/property-labels";
@@ -116,6 +117,7 @@ export default function CapturedPropertyPage({ params }: PageProps<"/propiedades
         </p>
       </Modal>
       <SyncCard property={p} onChange={detail.setData} />
+      <LinkedExpedientesCard propertyId={p.id} contractType={p.data.contractType} />
       {editing ? (
         <PropertyForm
           initial={p.data}
@@ -133,6 +135,49 @@ export default function CapturedPropertyPage({ params }: PageProps<"/propiedades
         <Summary property={p} onChange={detail.setData} />
       )}
     </PageContainer>
+  );
+}
+
+/** CC#54: expedientes vinculados con esta propiedad (solo los que el usuario puede ver). */
+function LinkedExpedientesCard({ propertyId, contractType }: { propertyId: string; contractType: string | null | undefined }) {
+  const can = useCan();
+  const linked = useApi(() => (can("EXPEDIENT_VIEW_ALL") || can("EXPEDIENT_VIEW_OWN") ? listPropertyExpedientes(propertyId) : Promise.resolve([])), [propertyId]);
+  const type = (contractType ?? "").toLowerCase();
+  const captation = type.includes("exclusiv") ? "Exclusiva" : type.includes("opci") ? "En opción" : null;
+  return (
+    <Card className="mb-5">
+      <CardHeader
+        title="Expediente vinculado"
+        description={`Tipo de captación en la publicación: ${captation ?? "pendiente de verificar (21Online no lo indica)"}.`}
+      />
+      {linked.error ? <p className="text-sm text-danger-text">{linked.error}</p> : null}
+      {linked.data && linked.data.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-warning-text/40 bg-warning-bg px-3 py-2 text-sm text-warning-text">
+          Pendiente de vinculación: ningún expediente que puedas ver está ligado a esta propiedad. Se vincula desde el resumen del expediente.
+        </p>
+      ) : null}
+      {linked.data && linked.data.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {linked.data.map((e) => (
+            <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="font-semibold text-obsessed">{e.propertyName || "Nombre pendiente"}</span>{" "}
+                <span className="font-mono text-obsessed">{e.propertyKey ?? "Clave pendiente"}</span>
+                <span className="block text-xs text-muted">
+                  Folio {e.folio} · Dueño: {e.ownerName || "pendiente"}
+                </span>
+              </span>
+              <Link href={`/expedientes/${e.id}`} className="inline-flex items-center gap-1 font-medium text-dark-gold hover:underline">
+                Ver expediente <ExternalLink className="h-4 w-4" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {linked.data && linked.data.length > 1 ? (
+        <p className="mt-2 text-xs font-medium text-warning-text">Hay más de un expediente vinculado a esta propiedad: revisa cuál corresponde.</p>
+      ) : null}
+    </Card>
   );
 }
 

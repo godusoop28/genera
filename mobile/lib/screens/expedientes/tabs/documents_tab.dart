@@ -177,20 +177,38 @@ class _DocumentsTabState extends State<DocumentsTab> {
               const SizedBox(height: 14),
               if (groups.isEmpty) const MutedText('No hay documentos con este filtro.'),
               for (final g in groups) ...[
+                // CC#50: el título de cada sección (persona o propiedad) destaca sobre los nombres de documento.
                 Container(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  margin: const EdgeInsets.only(bottom: 10, top: 6),
-                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.border))),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  margin: const EdgeInsets.only(bottom: 12, top: 10),
+                  decoration: BoxDecoration(
+                    color: c.appBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: const Border(left: BorderSide(color: Brand.gold, width: 4)),
+                  ),
                   child: Row(children: [
-                    Expanded(
-                      child: Text.rich(TextSpan(children: [
-                        TextSpan(text: g.title, style: TextStyle(fontWeight: FontWeight.w600, color: c.fg)),
-                        if (g.subtitle != null) TextSpan(text: '  ${g.subtitle}', style: TextStyle(fontSize: 12, color: c.muted)),
-                      ]), style: const TextStyle(fontSize: 14)),
+                    Container(
+                      width: 34,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: Brand.gold.withValues(alpha: 0.25), shape: BoxShape.circle),
+                      child: Icon(g.key == 'inmueble' ? Icons.home_outlined : Icons.person_outline, size: 19, color: c.goldText),
                     ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          g.key == 'inmueble' ? 'DOCUMENTOS DE LA PROPIEDAD' : 'DOCUMENTOS DE LA PERSONA${g.subtitle != null ? ' · ${g.subtitle!.toUpperCase()}' : ''}',
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: c.muted),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(g.title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: c.fg)),
+                      ]),
+                    ),
+                    const SizedBox(width: 8),
                     Builder(builder: (_) {
                       final n = g.docs.where(_isPending).length;
-                      return Text(n > 0 ? '$n pendiente(s)' : 'Sin pendientes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: n > 0 ? c.warningText : c.successText));
+                      return AppBadge(n > 0 ? '$n pendiente(s)' : 'Sin pendientes', tone: n > 0 ? Tone.warning : Tone.success);
                     }),
                   ]),
                 ),

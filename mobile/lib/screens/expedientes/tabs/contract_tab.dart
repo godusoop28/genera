@@ -63,7 +63,7 @@ class _ContractTabState extends State<ContractTab> {
         showToast(
             context,
             mode == 'draft'
-                ? 'Borrador generado. Está marcado como INCOMPLETO y no se puede firmar.'
+                ? 'Borrador generado: «Borrador — no listo para firma». Lo que falta queda señalado en el documento.'
                 : 'Contrato generado y enviado a firma. Comparte con cada firmante su liga personal.');
       }
       await refresh();
@@ -149,10 +149,15 @@ class _ContractTabState extends State<ContractTab> {
                   child: Bullets(r.inconsistencies, size: 12),
                 ),
               ),
+            // CC#53: el asesor (Preparar contrato) genera borradores aunque falten datos.
             if (auth.can('CONTRACT_GENERATE') && e.correctable) ...[
               Btn('Generar contrato y enviar a firma', icon: Icons.description_outlined, loading: busy == 'final', onPressed: busy != null || !(r?.ready ?? false) ? null : () => generate('final')),
               const SizedBox(height: 8),
-              Btn('Generar borrador para revisión', variant: BtnVariant.secondary, loading: busy == 'draft', onPressed: busy != null ? null : () => generate('draft')),
+              Btn('Generar borrador', variant: BtnVariant.secondary, loading: busy == 'draft', onPressed: busy != null ? null : () => generate('draft')),
+            ] else if (auth.can('CONTRACT_PREPARE') && e.correctable) ...[
+              Btn('Generar borrador', icon: Icons.description_outlined, loading: busy == 'draft', onPressed: busy != null ? null : () => generate('draft')),
+              const SizedBox(height: 6),
+              const MutedText('Queda como «Borrador — no listo para firma». La versión para firma la genera un usuario autorizado.', size: 12),
             ],
           ]),
         ),

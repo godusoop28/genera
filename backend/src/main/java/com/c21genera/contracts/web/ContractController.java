@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.apache.tika.Tika;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -83,14 +84,23 @@ public class ContractController {
     return ReadinessResponse.from(contractService.readinessOf(expedienteId));
   }
 
-  /** mode=final (por defecto) exige que no falte nada; mode=draft genera un borrador INCOMPLETO bloqueado para firma. */
+  /**
+   * mode=final (por defecto) exige que no falte nada; mode=draft genera un borrador INCOMPLETO bloqueado para firma.
+   *
+   * <p>CC#53: el asesor (permiso CONTRACT_PREPARE) puede generar borradores de sus expedientes
+   * aunque falten datos; la versión lista para firma sigue exigiendo CONTRACT_GENERATE.
+   */
   @PostMapping("/api/v1/internal/expedientes/{expedienteId}/contracts/generate")
-  @PreAuthorize("hasAuthority('CONTRACT_GENERATE')")
+  @PreAuthorize("hasAnyAuthority('CONTRACT_GENERATE', 'CONTRACT_PREPARE')")
   @ResponseStatus(HttpStatus.CREATED)
   public GenerateResponse generate(
       @PathVariable UUID expedienteId, @RequestParam(defaultValue = "final") String mode, @AuthenticationPrincipal Jwt jwt) {
     CurrentUser user = requireExpediente(expedienteId, jwt);
-    ContractService.Generated generated = contractService.generate(expedienteId, "draft".equalsIgnoreCase(mode), user.toActor());
+    boolean draft = "draft".equalsIgnoreCase(mode);
+    if (!draft && !user.hasPermission("CONTRACT_GENERATE")) {
+      throw new AccessDeniedException("Solo puedes generar borradores; la versión para firma la genera un usuario autorizado.");
+    }
+    ContractService.Generated generated = contractService.generate(expedienteId, draft, user.toActor());
     return new GenerateResponse(
         toResponse(generated.contract()), generated.signingLinks().stream().map(SigningLinkResponse::from).toList());
   }

@@ -80,6 +80,11 @@ export function declareCivilStatus(
   });
 }
 
+/** CC#51: correo y teléfono de cada persona que interviene (quedan en sus datos para el contrato). */
+export function declareParticipantContact(token: string, participantId: string, email: string | null, phone: string | null) {
+  return apiClient.put<PublicParticipantResponse>(`/public/expedientes/${token}/participants/${participantId}/contact`, { email, phone });
+}
+
 /** El cliente no reconoce el expediente: la liga se desactiva y queda en la bitácora para el asesor. */
 export function reportNotRecognized(token: string) {
   return apiClient.post<void>(`/public/expedientes/${token}/not-recognized`);

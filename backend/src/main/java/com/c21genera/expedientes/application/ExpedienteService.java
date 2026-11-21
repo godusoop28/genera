@@ -894,6 +894,23 @@ public class ExpedienteService implements ExpedienteLifecycleApi {
     return participant;
   }
 
+  /**
+   * CC#51: correo y teléfono de cada persona capturados por el cliente en su liga; quedan en los
+   * datos de esa persona para el contrato. No toca el aviso de privacidad.
+   */
+  public ExpedienteParticipant declareContactByClient(UUID expedienteId, UUID participantId, String email, String phone) {
+    Expediente expediente = get(expedienteId);
+    ExpedienteParticipant participant = participantOf(expedienteId, participantId);
+    Map<String, String> before = participantSnapshot(participant);
+    participant.declareContact(email, phone);
+    Map<String, String> after = participantSnapshot(participant);
+    if (!before.equals(after)) {
+      expediente.ensureCorrectable();
+      recordChanges(expediente, "Participante: " + participant.getFullName(), before, after, Actor.client(), null);
+    }
+    return participant;
+  }
+
   // ---------------------------------------------------------------------
   // Titulares capturados por el cliente desde su liga
   // ---------------------------------------------------------------------
