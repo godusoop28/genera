@@ -142,6 +142,18 @@ public final class DocumentEvents {
   /** El staff quitó del expediente un documento agregado a mano (Control de Cambios #1). */
   public record CustomDocumentDeleted(UUID expedienteId, UUID documentId, String name, Actor actor) {}
 
+  /** Control de Cambios #57: un directivo consultó con IA estos documentos (nombre y versión). Solo auditoría. */
+  public record DocumentsConsultedWithAi(UUID expedienteId, List<String> documents, Actor actor) {}
+
+  /** Control de Cambios #55: alguien inició una impresión con marca de agua (no consta que se haya impreso). */
+  public record DocumentPrintStarted(UUID expedienteId, UUID documentId, UUID documentVersionId, String documentName, Actor actor) {}
+
+  /** Un asesor pidió que el administrador imprima el documento. */
+  public record DocumentPrintRequested(UUID expedienteId, UUID requestId, UUID documentId, String documentName, String note, Actor actor) {}
+
+  public record DocumentPrintRequestDecided(
+      UUID expedienteId, UUID requestId, UUID documentId, String documentName, boolean authorized, String note, UUID requestedBy, Actor actor) {}
+
   /** Confirmación explícita de staff (ver AGENTS §87); expedientes escucha para transicionar a RECEPTION_SIGNED. */
   public record ReceptionSigned(UUID expedienteId, UUID signedByUserId, Actor actor) {}
 

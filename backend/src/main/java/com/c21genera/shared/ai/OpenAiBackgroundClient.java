@@ -1,4 +1,4 @@
-package com.c21genera.feasibility.infrastructure;
+package com.c21genera.shared.ai;
 
 import com.c21genera.shared.config.AiProperties;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -89,6 +89,15 @@ public class OpenAiBackgroundClient {
 
   public ResponseState get(String responseId) {
     return parse(call(() -> restClient.get().uri("/responses/{id}", responseId).retrieve().body(String.class)));
+  }
+
+  /** Borra la respuesta guardada en OpenAI (background exige store=true), con lo que se mandó en ella. */
+  public void deleteResponse(String responseId) {
+    try {
+      restClient.delete().uri("/responses/{id}", responseId).retrieve().toBodilessEntity();
+    } catch (RuntimeException ignored) {
+      // OpenAI las borra solo a los 30 días; no vale la pena fallar por esto.
+    }
   }
 
   public void cancel(String responseId) {

@@ -178,6 +178,8 @@ export interface DocumentProgress {
 export interface ExpedienteOverviewItem {
   expediente: ExpedienteResponse;
   documents: DocumentProgress;
+  /** CC#59: en qué campos coincidió la búsqueda. */
+  matchedFields?: string[];
 }
 
 export interface GroupCounts {
@@ -195,6 +197,8 @@ export interface ExpedienteOverview {
   archived: number;
   /** CC#32: cuántos activos tienen el cierre completado. */
   closed?: number;
+  /** CC#59: cuántos coinciden con la búsqueda sin contar los filtros (solo entre los que el usuario puede ver). */
+  searchReach?: { active: number; archived: number } | null;
 }
 
 /**

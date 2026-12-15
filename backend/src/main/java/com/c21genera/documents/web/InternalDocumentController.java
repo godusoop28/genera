@@ -176,7 +176,7 @@ public class InternalDocumentController {
     return toResponse(documentService.changeAddressProofKind(documentId, request == null ? null : request.kind(), user.toActor()));
   }
 
-  /** canDownload: si quien consulta puede además descargar o imprimir el original. */
+  /** canDownload: si quien consulta puede además descargar el original (imprimir con marca de agua: DocumentPrintController). */
   public record ViewerResponse(int pageCount, boolean canDownload) {}
 
   /** Control de Cambios #6: el visor muestra cada página como imagen con marca de agua, sin el archivo. */
@@ -318,7 +318,8 @@ public class InternalDocumentController {
 
   public record ReprocessAllResponse(int reprocessed) {}
 
-  public record MoveRequest(UUID targetDocumentId) {}
+  /** targetDocumentId: documento existente; customName (Control de Cambios #56): «Otro», con el nombre capturado. */
+  public record MoveRequest(UUID targetDocumentId, String customName) {}
 
   /** "Reprocesar con IA" sin que el cliente vuelva a subir el archivo. */
   @PostMapping("/api/v1/internal/documents/{documentId}/reprocess")
@@ -347,6 +348,9 @@ public class InternalDocumentController {
   public DocumentResponse move(@PathVariable UUID documentId, @RequestBody MoveRequest request, @AuthenticationPrincipal Jwt jwt) {
     CurrentUser user = CurrentUser.from(jwt);
     requireDocument(documentId, jwt);
+    if (request != null && request.targetDocumentId() == null && request.customName() != null) {
+      return toResponse(documentService.moveCurrentFileToCustom(documentId, request.customName(), user.toActor()));
+    }
     if (request == null || request.targetDocumentId() == null) {
       throw new com.c21genera.shared.domain.UnprocessableException("TARGET_REQUIRED", "Elige a qué documento corresponde el archivo.");
     }

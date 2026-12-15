@@ -1,8 +1,10 @@
 package com.c21genera.contracts.web;
 
+import com.c21genera.contracts.application.ContractApprovalService;
 import com.c21genera.contracts.application.ContractService;
 import com.c21genera.contracts.application.ContractSignatureService;
 import com.c21genera.contracts.application.ContractSignatureService.SignCommand;
+import com.c21genera.contracts.application.ContractViewer;
 import com.c21genera.contracts.domain.ContractGeneration;
 import com.c21genera.contracts.domain.ContractSignature;
 import com.c21genera.contracts.web.ContractDtos.CalculationsResponse;
@@ -27,7 +29,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.apache.tika.Tika;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -56,6 +61,8 @@ public class ContractController {
   private final ExpedienteAccessPolicy accessPolicy;
   private final FileStorage fileStorage;
   private final StorageProperties storageProperties;
+  private final ContractApprovalService approvals;
+  private final ContractViewer viewer;
   private final Tika tika = new Tika();
 
   public ContractController(
@@ -63,7 +70,11 @@ public class ContractController {
       ContractSignatureService signatureService,
       ExpedienteAccessPolicy accessPolicy,
       FileStorage fileStorage,
-      StorageProperties storageProperties) {
+      StorageProperties storageProperties,
+      ContractApprovalService approvals,
+      ContractViewer viewer) {
+    this.approvals = approvals;
+    this.viewer = viewer;
     this.contractService = contractService;
     this.signatureService = signatureService;
     this.accessPolicy = accessPolicy;
@@ -100,9 +111,35 @@ public class ContractController {
     if (!draft && !user.hasPermission("CONTRACT_GENERATE")) {
       throw new AccessDeniedException("Solo puedes generar borradores; la versión para firma la genera un usuario autorizado.");
     }
-    ContractService.Generated generated = contractService.generate(expedienteId, draft, user.toActor());
-    return new GenerateResponse(
-        toResponse(generated.contract()), generated.signingLinks().stream().map(SigningLinkResponse::from).toList());
+    // Control de Cambios #60: la versión para firma queda en revisión; las ligas se crean en /send-to-signature.
+    return new GenerateResponse(toResponse(contractService.generate(expedienteId, draft, user.toActor())), List.of());
+  }
+
+  /** Control de Cambios #60: crea y manda las ligas de firma. Exige los dos vistos buenos vigentes. */
+  @PostMapping("/api/v1/internal/contracts/{contractId}/send-to-signature")
+  @PreAuthorize("hasAuthority('CONTRACT_GENERATE')")
+  public GenerateResponse sendToSignature(@PathVariable UUID contractId, @AuthenticationPrincipal Jwt jwt) {
+    requireContract(contractId, jwt);
+    ContractService.Generated sent = contractService.sendToSignature(contractId, CurrentUser.from(jwt).toActor());
+    return new GenerateResponse(toResponse(sent.contract()), sent.signingLinks().stream().map(SigningLinkResponse::from).toList());
+  }
+
+  public record ContractViewResponse(int pageCount) {}
+
+  /** Lectura en el visor (sin descargar): es como se revisa antes del visto bueno. */
+  @GetMapping("/api/v1/internal/contracts/{contractId}/view")
+  public ContractViewResponse view(@PathVariable UUID contractId, @AuthenticationPrincipal Jwt jwt) {
+    return new ContractViewResponse(viewer.pageCount(requireContract(contractId, jwt)));
+  }
+
+  @GetMapping(value = "/api/v1/internal/contracts/{contractId}/view/pages/{pageNumber}", produces = MediaType.IMAGE_JPEG_VALUE)
+  public ResponseEntity<byte[]> viewPage(@PathVariable UUID contractId, @PathVariable int pageNumber, @AuthenticationPrincipal Jwt jwt) {
+    ContractGeneration contract = requireContract(contractId, jwt);
+    boolean cleared = !contract.isDraft() && approvals.blockReason(contract).isEmpty();
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .contentType(MediaType.IMAGE_JPEG)
+        .body(viewer.page(contract, pageNumber, CurrentUser.from(jwt).name(), cleared));
   }
 
   @GetMapping("/api/v1/internal/expedientes/{expedienteId}/contracts")
@@ -123,6 +160,8 @@ public class ContractController {
   public DownloadResponse download(
       @PathVariable UUID contractId, @RequestParam(defaultValue = "pdf") String file, @AuthenticationPrincipal Jwt jwt) {
     ContractGeneration contract = requireContract(contractId, jwt);
+    // Control de Cambios #60: borradores y firmados sí; la versión para firma, solo con los dos vistos buenos.
+    approvals.ensureCleared(contract);
     String key =
         switch (file) {
           case "docx" -> contract.getDocxStorageKey();
@@ -187,7 +226,8 @@ public class ContractController {
   }
 
   private ContractGenerationResponse toResponse(ContractGeneration contract) {
-    return ContractGenerationResponse.from(contract, signatureService.signaturesOf(contract.getId()));
+    return ContractGenerationResponse.from(
+        contract, signatureService.signaturesOf(contract.getId()), approvals.blockReason(contract).orElse(null));
   }
 
   private CurrentUser requireExpediente(UUID expedienteId, Jwt jwt) {

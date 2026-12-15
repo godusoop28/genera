@@ -25,6 +25,7 @@ import com.c21genera.shared.domain.NotFoundException;
 import com.c21genera.shared.domain.UnprocessableException;
 import com.c21genera.shared.events.Actor;
 import com.c21genera.shared.events.ContractEvents.ContractGenerated;
+import com.c21genera.shared.events.ContractEvents.ContractSentToSignature;
 import com.c21genera.shared.events.ContractEvents.ContractSuperseded;
 import com.c21genera.shared.events.ExpedienteEvents.ExpedienteDataCorrected;
 import com.c21genera.shared.storage.FileStorage;
@@ -80,6 +81,7 @@ public class ContractService {
   private final ObjectMapper objectMapper;
   private final Clock clock;
   private final ContractSettingsService settings;
+  private final ContractApprovalService approvals;
 
   public ContractService(
       ExpedienteLifecycleApi expedienteApi,
@@ -94,8 +96,10 @@ public class ContractService {
       ApplicationEventPublisher events,
       ObjectMapper objectMapper,
       Clock clock,
-      ContractSettingsService settings) {
+      ContractSettingsService settings,
+      ContractApprovalService approvals) {
     this.settings = settings;
+    this.approvals = approvals;
     this.expedienteApi = expedienteApi;
     this.documentsApi = documentsApi;
     this.privacyApi = privacyApi;
@@ -159,7 +163,11 @@ public class ContractService {
 
   public record Generated(ContractGeneration contract, List<ContractSignatureService.IssuedSigningLink> signingLinks) {}
 
-  public Generated generate(UUID expedienteId, boolean draft, Actor actor) {
+  /**
+   * Control de Cambios #60: la versión para firma nace "en revisión": no se puede descargar ni se
+   * manda a nadie hasta tener los dos vistos buenos ({@link #sendToSignature}).
+   */
+  public ContractGeneration generate(UUID expedienteId, boolean draft, Actor actor) {
     ExpedienteSummary summary = expedienteApi.getSummary(expedienteId);
     if (!isCorrectable(summary.status())) {
       throw new ConflictException(
@@ -192,8 +200,9 @@ public class ContractService {
     String docxKey = fileStorage.store(prefix + "contrato.docx", new ByteArrayInputStream(docx), docx.length, DOCX).storageKey();
     String pdfKey = fileStorage.store(prefix + "contrato.pdf", new ByteArrayInputStream(pdf), pdf.length, "application/pdf").storageKey();
 
-    // Una sola versión vigente: las anteriores sin firmar quedan sin efecto.
-    supersedeOpenContracts(expedienteId, "Se generó la versión " + nextVersion + " del contrato", actor);
+    // Una sola versión vigente: las anteriores sin firmar quedan sin efecto. Un borrador solo reemplaza
+    // a otro borrador: no puede dejar sin efecto la versión que ya está en revisión o en firma.
+    supersedeOpenContracts(expedienteId, "Se generó la versión " + nextVersion + " del contrato", isDraft, actor);
 
     String snapshotJson = writeSnapshot(input);
     ContractGeneration generation =
@@ -212,15 +221,31 @@ public class ContractService {
                 document.missingItems(),
                 variantOf(summary)));
 
-    List<ContractSignatureService.IssuedSigningLink> links = List.of();
-    if (isDraft) {
+    if (summary.status() != ExpedienteStatus.READY_FOR_SIGNATURE) {
       expedienteApi.recordContractPreparation(expedienteId);
-    } else {
-      links = signatureService.requestSignatures(generation, summary);
-      expedienteApi.recordReadyForSignature(expedienteId);
+    } else if (!isDraft) {
+      // Había otra versión en firma que acaba de quedar sin efecto: se regresa a preparación.
+      expedienteApi.recordContractInvalidated(expedienteId);
     }
     events.publishEvent(new ContractGenerated(expedienteId, generation.getId(), nextVersion, isDraft, actor));
-    return new Generated(generation, links);
+    return generation;
+  }
+
+  /** Control de Cambios #60: crea las ligas de firma; exige los dos vistos buenos vigentes para esta versión. */
+  public Generated sendToSignature(UUID contractId, Actor actor) {
+    ContractGeneration contract = get(contractId);
+    contract.ensureSignable();
+    approvals.ensureCleared(contract);
+    ExpedienteSummary summary = expedienteApi.getSummary(contract.getExpedienteId());
+    List<String> blockers = processBlockers(summary);
+    if (!blockers.isEmpty()) {
+      throw new UnprocessableException("CONTRACT_NOT_READY", "No se puede enviar a firma. Falta: " + String.join("; ", blockers) + ".");
+    }
+    contract.release(clock.instant());
+    List<ContractSignatureService.IssuedSigningLink> links = signatureService.requestSignatures(contract, summary);
+    expedienteApi.recordReadyForSignature(contract.getExpedienteId());
+    events.publishEvent(new ContractSentToSignature(contract.getExpedienteId(), contractId, contract.getVersionNumber(), actor));
+    return new Generated(contract, links);
   }
 
   @Transactional(readOnly = true)
@@ -257,16 +282,18 @@ public class ContractService {
         supersedeOpenContracts(
             event.expedienteId(),
             "Se corrigieron datos del expediente (" + event.section() + ": " + String.join(", ", event.changedFields()) + ")",
+            false,
             event.actor());
     if (superseded > 0) {
       expedienteApi.recordContractInvalidated(event.expedienteId());
     }
   }
 
-  private int supersedeOpenContracts(UUID expedienteId, String reason, Actor actor) {
+  private int supersedeOpenContracts(UUID expedienteId, String reason, boolean onlyDrafts, Actor actor) {
     int count = 0;
     for (ContractGeneration contract : repository.findByExpedienteIdOrderByVersionNumberDesc(expedienteId)) {
-      if (contract.isSupersedable()) {
+      if (contract.isSupersedable() && (!onlyDrafts || contract.isDraft())) {
+        approvals.contractSuperseded(contract, reason, actor);
         contract.supersede(clock.instant(), reason);
         signatureService.voidPendingSignatures(contract, reason);
         events.publishEvent(new ContractSuperseded(expedienteId, contract.getId(), contract.getVersionNumber(), reason, actor));

@@ -87,6 +87,7 @@ public class ContractSignatureService {
   private final PdfContractRenderer pdfRenderer;
   private final ApplicationEventPublisher events;
   private final Clock clock;
+  private final ContractApprovalService approvals;
 
   public ContractSignatureService(
       ContractGenerationRepository contractRepository,
@@ -99,7 +100,9 @@ public class ContractSignatureService {
       PublicLinkProperties publicLinkProperties,
       PdfContractRenderer pdfRenderer,
       ApplicationEventPublisher events,
-      Clock clock) {
+      Clock clock,
+      ContractApprovalService approvals) {
+    this.approvals = approvals;
     this.contractRepository = contractRepository;
     this.signatureRepository = signatureRepository;
     this.expedienteApi = expedienteApi;
@@ -164,6 +167,7 @@ public class ContractSignatureService {
     }
     ContractGeneration contract = getContract(signature.getContractGenerationId());
     contract.ensureSignable();
+    approvals.ensureCleared(contract);
     String raw = OpaqueTokens.generate();
     signature.reissueToken(OpaqueTokens.sha256Hex(raw), clock.instant().plus(contractsProperties.signingLinkTtl()));
     return sendLink(signature, raw, expedienteApi.getSummary(signature.getExpedienteId()), contract);
@@ -222,6 +226,7 @@ public class ContractSignatureService {
     ContractSignature signature = resolveToken(rawToken);
     ContractGeneration contract = getContract(signature.getContractGenerationId());
     contract.ensureSignable();
+    ensureClientMaySign(contract);
     ExpedienteSummary summary = expedienteApi.getSummary(signature.getExpedienteId());
     return new SigningView(
         summary.folio(),
@@ -259,6 +264,11 @@ public class ContractSignatureService {
 
   private void signElectronically(ContractGeneration contract, ContractSignature signature, SignCommand command, UUID registeredBy, Actor actor) {
     contract.ensureSignable();
+    if (signature.getParty() == Party.CLIENT) {
+      ensureClientMaySign(contract);
+    } else {
+      approvals.ensureCleared(contract);
+    }
     ensureExpedienteAwaitingSignature(contract);
     if (!command.accepted()) {
       throw new UnprocessableException("CONSENT_REQUIRED", "Debes confirmar que leíste el contrato y que aceptas firmarlo electrónicamente.");
@@ -300,6 +310,7 @@ public class ContractSignatureService {
   public ContractGeneration registerAutographSignatures(UUID contractId, byte[] scannedFile, String contentType, Actor actor) {
     ContractGeneration contract = getContract(contractId);
     contract.ensureSignable();
+    approvals.ensureCleared(contract);
     ensureExpedienteAwaitingSignature(contract);
     if (scannedFile == null || scannedFile.length == 0) {
       throw new UnprocessableException("NO_FILE", "Carga el contrato firmado y escaneado.");
@@ -364,6 +375,18 @@ public class ContractSignatureService {
       return out.toByteArray();
     } catch (IOException e) {
       throw new UncheckedIOException("No se pudo armar el contrato firmado", e);
+    }
+  }
+
+  /**
+   * Si un visto bueno dejó de valer después de enviar la liga, el cliente no firma hasta que se
+   * revise otra vez (sin darle detalles internos). Las ligas enviadas antes del Control de Cambios
+   * #60 se respetan: se emitieron con las reglas de entonces.
+   */
+  private void ensureClientMaySign(ContractGeneration contract) {
+    if (!contract.isLegacyRelease() && approvals.blockReason(contract).isPresent()) {
+      throw new ConflictException(
+          "CONTRACT_UNDER_REVIEW", "Este contrato está en revisión y por ahora no se puede firmar. Tu asesor te avisará cuando esté listo.");
     }
   }
 

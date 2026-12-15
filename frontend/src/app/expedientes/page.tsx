@@ -23,7 +23,7 @@ import { PropertyTypeFilters } from "@/components/property/PropertyTypeSelect";
 import { operationLabels, propertyTypeLabels } from "@/lib/labels";
 import { useCan } from "@/lib/permissions";
 import { cn, initials } from "@/lib/utils";
-import { Archive, ArrowRight, Calendar, CheckCircle2, Clock, FileText, Flag, FolderOpen, Home, LayoutGrid, List, MapPin, Plus, RefreshCw, UserRound } from "lucide-react";
+import { Archive, ArrowRight, Calendar, CheckCircle2, Clock, FileText, Flag, FolderOpen, Home, LayoutGrid, List, MapPin, Plus, RefreshCw, Search, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -80,6 +80,7 @@ interface LoadedPage {
   counts: ExpedienteOverview["counts"];
   archived: number;
   closed: number;
+  searchReach: ExpedienteOverview["searchReach"];
   page: number;
   totalPages: number;
   totalElements: number;
@@ -160,6 +161,7 @@ function ExpedientesContent() {
           counts: res.counts,
           archived: res.archived ?? 0,
           closed: res.closed ?? 0,
+          searchReach: res.searchReach,
           page: 0,
           totalPages: res.page.totalPages,
           totalElements: res.page.totalElements,
@@ -211,6 +213,7 @@ function ExpedientesContent() {
   const counts = data?.counts;
   const countFor = (id: ExpedienteStatusGroup | null) =>
     !counts ? null : id === null ? counts.total : id === "PENDING" ? counts.pending : id === "IN_REVIEW" ? counts.inReview : counts.complete;
+  const searching = debouncedQuery.trim().length > 0;
   const filtering = archived || closedOnly || debouncedQuery.trim().length > 0 || group !== null || categoryId !== null || subtypeId !== null || operationType !== null || advisorId !== "";
   // Si el asesor del enlace ya no está activo, igual se muestra como opción para poder quitarlo.
   const advisorOptions = [
@@ -220,6 +223,43 @@ function ExpedientesContent() {
     ...(advisorId && advisorId !== UNASSIGNED_ADVISOR && !advisors.some((a) => a.id === advisorId) ? [{ value: advisorId, label: "Asesor seleccionado" }] : []),
   ];
   const forbidden = error?.forbidden ?? false;
+
+  const clearFilters = () => {
+    setGroup(null);
+    setArchived(false);
+    setClosedOnly(false);
+    setCategoryId(null);
+    setSubtypeId(null);
+    setOperationType(null);
+    setAdvisorId("");
+  };
+  const clearSearch = () => {
+    setQuery("");
+    setDebouncedQuery("");
+  };
+  // CC#59: cada filtro activo se ve y se puede quitar por separado.
+  const activeFilters = [
+    ...(archived ? [{ label: "Archivados", remove: () => setArchived(false) }] : []),
+    ...(!archived && group ? [{ label: `Estado: ${groups.find((g) => g.id === group)?.label}`, remove: () => setGroup(null) }] : []),
+    ...(closedOnly ? [{ label: "Cerradas", remove: () => setClosedOnly(false) }] : []),
+    ...(categoryId || subtypeId
+      ? [
+          {
+            label: "Tipo de inmueble",
+            remove: () => {
+              setCategoryId(null);
+              setSubtypeId(null);
+            },
+          },
+        ]
+      : []),
+    ...(operationType ? [{ label: `Operación: ${operationLabels[operationType]}`, remove: () => setOperationType(null) }] : []),
+    ...(advisorId ? [{ label: `Asesor: ${advisorOptions.find((a) => a.value === advisorId)?.label ?? ""}`, remove: () => setAdvisorId("") }] : []),
+  ];
+  // Coincidencias que los filtros están ocultando (nunca incluye expedientes que el usuario no puede ver).
+  const reach = data?.searchReach;
+  const hidden = searching && !loading && data && reach ? Math.max(0, reach.active + reach.archived - data.totalElements) : 0;
+  const onlyArchivedHidden = hidden > 0 && activeFilters.length === 0;
 
   return (
     <PageContainer
@@ -257,8 +297,8 @@ function ExpedientesContent() {
             <SearchInput
               value={query}
               onChange={setQuery}
-              label="Buscar expedientes por cliente, folio, clave o domicilio"
-              placeholder="Buscar por cliente, folio, clave o domicilio"
+              label="Buscar expedientes por propiedad, clave, folio, cliente, asesor o domicilio"
+              placeholder="Buscar por propiedad, clave, folio, cliente o asesor"
               className="lg:max-w-md lg:flex-1"
             />
             <div className="flex flex-1 flex-wrap items-center gap-2" role="group" aria-label="Filtrar por estado">
@@ -343,6 +383,36 @@ function ExpedientesContent() {
             ) : null}
           </div>
 
+          {activeFilters.length > 0 ? (
+            <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted">Filtros activos:</span>
+              {activeFilters.map((a) => (
+                <button
+                  key={a.label}
+                  type="button"
+                  onClick={a.remove}
+                  aria-label={`Quitar el filtro ${a.label}`}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-gold/60 bg-gold/10 px-3 text-obsessed hover:bg-gold/20"
+                >
+                  {a.label} <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              ))}
+              <button type="button" onClick={clearFilters} className="text-dark-gold hover:underline">
+                Quitar todos
+              </button>
+            </div>
+          ) : null}
+
+          {hidden > 0 && data && data.items.length > 0 ? (
+            <p className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-info-bg px-4 py-3 text-sm text-info-text">
+              {hidden === 1 ? "1 expediente más coincide" : `${hidden} expedientes más coinciden`} con tu búsqueda{" "}
+              {onlyArchivedHidden ? "entre los archivados." : "fuera de los filtros activos."}
+              <button type="button" className="font-medium underline" onClick={() => (onlyArchivedHidden ? setArchived(true) : clearFilters())}>
+                {onlyArchivedHidden ? "Ver archivados" : "Quitar filtros"}
+              </button>
+            </p>
+          ) : null}
+
           {archived ? (
             <p className="mb-4 flex items-center gap-2 rounded-xl border border-border bg-app-bg px-4 py-3 text-sm text-muted">
               <Archive className="h-4 w-4 shrink-0" aria-hidden />
@@ -380,8 +450,10 @@ function ExpedientesContent() {
                     kind="no-results"
                     title="Sin resultados"
                     description={
-                      debouncedQuery.trim()
-                        ? `Ningún expediente coincide con “${debouncedQuery.trim()}” en este filtro.`
+                      searching
+                        ? hidden > 0
+                          ? `${hidden === 1 ? "Hay 1 expediente que coincide" : `Hay ${hidden} expedientes que coinciden`} con “${debouncedQuery.trim()}” ${onlyArchivedHidden ? "entre los archivados" : "fuera de los filtros activos"}.`
+                          : `Ningún expediente de los que puedes consultar coincide con “${debouncedQuery.trim()}”. Se busca por nombre de la propiedad, clave, folio, cliente y participantes, asesor, domicilio y tipo de inmueble. Revisa la búsqueda o intenta con menos palabras.`
                         : archived
                           ? "No hay expedientes archivados en este filtro."
                           : closedOnly
@@ -389,22 +461,23 @@ function ExpedientesContent() {
                             : "No hay expedientes en este filtro."
                     }
                     action={
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          setQuery("");
-                          setDebouncedQuery("");
-                          setGroup(null);
-                          setArchived(false);
-                          setClosedOnly(false);
-                          setCategoryId(null);
-                          setSubtypeId(null);
-                          setOperationType(null);
-                          setAdvisorId("");
-                        }}
-                      >
-                        Quitar filtros
-                      </Button>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {onlyArchivedHidden ? (
+                          <Button variant="secondary" onClick={() => setArchived(true)}>
+                            Ver archivados
+                          </Button>
+                        ) : null}
+                        {activeFilters.length > 0 ? (
+                          <Button variant="secondary" onClick={clearFilters}>
+                            Quitar filtros
+                          </Button>
+                        ) : null}
+                        {searching ? (
+                          <Button variant="secondary" onClick={clearSearch}>
+                            Cambiar búsqueda
+                          </Button>
+                        ) : null}
+                      </div>
                     }
                   />
                 ) : (
@@ -588,6 +661,17 @@ function PropertyIdentity({ item, compact = false }: { item: ExpedienteOverviewI
   );
 }
 
+/** CC#59: por qué salió en la búsqueda. */
+function MatchedFields({ item }: { item: ExpedienteOverviewItem }) {
+  if (!item.matchedFields?.length) return null;
+  return (
+    <p className="mt-2 flex items-start gap-1.5 text-xs text-info-text">
+      <Search className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+      Coincide en: {item.matchedFields.join(", ")}
+    </p>
+  );
+}
+
 function ExpedienteCard({ item }: { item: ExpedienteOverviewItem }) {
   const e = item.expediente;
   return (
@@ -604,6 +688,7 @@ function ExpedienteCard({ item }: { item: ExpedienteOverviewItem }) {
       {/* CC#49: primero el nombre de la propiedad y su clave; el dueño queda como dato complementario. */}
       <div className="mt-3 min-w-0">
         <PropertyIdentity item={item} />
+        <MatchedFields item={item} />
         <p className="mt-2 flex items-center gap-2 text-sm text-muted">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-app-bg text-[11px] font-semibold text-obsessed" aria-hidden>
             {initials(e.ownerDisplayName)}
@@ -679,6 +764,7 @@ function ExpedienteList({ items }: { items: ExpedienteOverviewItem[] }) {
             >
               <div className="min-w-0">
                 <PropertyIdentity item={item} compact />
+                <MatchedFields item={item} />
                 <p className="mt-1 truncate text-sm text-muted" title={e.ownerDisplayName}>
                   <span className="text-xs">Dueño: </span>
                   {e.ownerDisplayName || <span className="italic">pendiente</span>}

@@ -377,7 +377,7 @@ class AuditEventRecorder {
     String message =
         event.draft()
             ? "Generó el borrador INCOMPLETO del contrato (versión " + event.versionNumber() + "), bloqueado para firma"
-            : "Generó el contrato versión " + event.versionNumber() + " y lo envió a firma";
+            : "Generó el contrato versión " + event.versionNumber() + " para firma; queda en revisión hasta tener los dos vistos buenos";
     record("ContractGenerated", "Contract", event.contractId(), event.actor(), message);
     activity(event.expedienteId(), ActivityCategory.CONTRACT, event.draft() ? "CONTRACT_DRAFT_GENERATED" : "CONTRACT_GENERATED", event.actor(),
         null, null, message);
@@ -450,6 +450,69 @@ class AuditEventRecorder {
             + (event.note() != null ? ": " + event.note() : "");
     record("ClosingDocumentChecked", "Document", event.documentId(), event.actor(), message);
     activity(event.expedienteId(), ActivityCategory.DOCUMENT, "CLOSING_DOCUMENT_CHECKED", event.actor(), event.documentId(), event.documentName(), message);
+  }
+
+  // --- Vistos buenos del contrato (Control de Cambios #60) -----------------
+
+  @ApplicationModuleListener
+  void on(com.c21genera.shared.events.ContractEvents.ContractApprovalRecorded event) {
+    String what = event.kind() + (event.contractVersion() != null ? " versión " + event.contractVersion() : "");
+    String note = event.note() != null ? ": " + event.note() : "";
+    String message =
+        switch (event.action()) {
+          case "REQUESTED" -> "Solicitó el visto bueno de " + what + note;
+          case "APPROVED" -> "Dio su visto bueno de " + what + note;
+          case "RETURNED" -> "Pidió correcciones de " + what + note;
+          default -> "El visto bueno de " + what + " dejó de valer" + note;
+        };
+    record("ContractApproval" + event.action(), "Expediente", event.expedienteId(), event.actor(), message);
+    activity(event.expedienteId(), ActivityCategory.CONTRACT, "CONTRACT_APPROVAL_" + event.action(), event.actor(), null, null, message);
+  }
+
+  @ApplicationModuleListener
+  void on(com.c21genera.shared.events.ContractEvents.ContractSentToSignature event) {
+    String message = "Envió a firma el contrato versión " + event.versionNumber();
+    record("ContractSentToSignature", "Contract", event.contractId(), event.actor(), message);
+    activity(event.expedienteId(), ActivityCategory.CONTRACT, "CONTRACT_SENT_TO_SIGNATURE", event.actor(), null, null, message);
+  }
+
+  @ApplicationModuleListener
+  void on(com.c21genera.shared.events.ContractEvents.ContractApproverAssigned event) {
+    record("ContractApproverAssigned", "User", event.userId(), event.actor(), event.userName() + " quedó a cargo del visto bueno de " + event.kind());
+  }
+
+  /** Solo rastro técnico: la consulta es privada de quien la hizo y no aparece en el historial del expediente. */
+  @ApplicationModuleListener
+  void on(com.c21genera.shared.events.DocumentEvents.DocumentsConsultedWithAi event) {
+    record("DocumentsConsultedWithAi", "Expediente", event.expedienteId(), event.actor(), "Consultó con IA: " + String.join(", ", event.documents()));
+  }
+
+  // --- Impresión con marca de agua (Control de Cambios #55) ---------------
+
+  @ApplicationModuleListener
+  void on(com.c21genera.shared.events.DocumentEvents.DocumentPrintStarted event) {
+    String message =
+        "Inició la impresión con marca de agua de " + event.documentName() + " (es un intento: el navegador no informa si se imprimió)";
+    record("DocumentPrintStarted", "DocumentVersion", event.documentVersionId(), event.actor(), message);
+    activity(event.expedienteId(), ActivityCategory.DOCUMENT, "DOCUMENT_PRINT_STARTED", event.actor(), event.documentId(), event.documentName(), message);
+  }
+
+  @ApplicationModuleListener
+  void on(com.c21genera.shared.events.DocumentEvents.DocumentPrintRequested event) {
+    String message =
+        "Pidió que el administrador imprima " + event.documentName() + (event.note() != null ? ": " + event.note() : "");
+    record("DocumentPrintRequested", "Document", event.documentId(), event.actor(), message);
+    activity(event.expedienteId(), ActivityCategory.DOCUMENT, "DOCUMENT_PRINT_REQUESTED", event.actor(), event.documentId(), event.documentName(), message);
+  }
+
+  @ApplicationModuleListener
+  void on(com.c21genera.shared.events.DocumentEvents.DocumentPrintRequestDecided event) {
+    String message =
+        (event.authorized() ? "Autorizó que el administrador imprima " : "No autorizó la impresión de ")
+            + event.documentName()
+            + (event.note() != null ? ": " + event.note() : "");
+    record("DocumentPrintRequestDecided", "Document", event.documentId(), event.actor(), message);
+    activity(event.expedienteId(), ActivityCategory.DOCUMENT, "DOCUMENT_PRINT_DECIDED", event.actor(), event.documentId(), event.documentName(), message);
   }
 
   // --- Notificaciones ---------------------------------------------------

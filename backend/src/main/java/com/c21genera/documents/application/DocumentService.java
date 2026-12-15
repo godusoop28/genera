@@ -383,6 +383,31 @@ public class DocumentService implements DocumentsApi {
    * con su tipo correcto, y el origen vuelve a pendiente.
    */
   public Document moveCurrentFile(UUID sourceDocumentId, UUID targetDocumentId, Actor actor) {
+    return moveCurrentFile(sourceDocumentId, targetDocumentId, completenessOf(get(sourceDocumentId).getExpedienteId()), actor);
+  }
+
+  /**
+   * Control de Cambios #56: "Cambiar tipo de documento" → «Otro». El archivo vigente pasa a un
+   * documento nuevo con el nombre que capture el usuario (que después se corrige con {@link #rename}).
+   * Las versiones del documento original se conservan en su historial; nada se borra ni se vuelve a subir.
+   */
+  public Document moveCurrentFileToCustom(UUID sourceDocumentId, String name, Actor actor) {
+    Document source = get(sourceDocumentId);
+    String cleaned = validCustomName(name);
+    if (source.isCustom() && source.getType() == DocumentTypeCode.OTHER) {
+      // Ya es un «Otro»: solo cambia de nombre.
+      return rename(sourceDocumentId, cleaned, actor);
+    }
+    if (latestVersion(sourceDocumentId).isEmpty()) {
+      throw new UnprocessableException("NO_FILE", "Este documento no tiene archivo que mover.");
+    }
+    // El avance se mide antes de crear el documento nuevo: así no parece que de pronto falta un obligatorio.
+    Completeness before = completenessOf(source.getExpedienteId());
+    Document target = createCustom(source.getExpedienteId(), cleaned, source.getParticipantId(), actor);
+    return moveCurrentFile(sourceDocumentId, target.getId(), before, actor);
+  }
+
+  private Document moveCurrentFile(UUID sourceDocumentId, UUID targetDocumentId, Completeness before, Actor actor) {
     if (sourceDocumentId.equals(targetDocumentId)) {
       throw new UnprocessableException("SAME_DOCUMENT", "Elige un documento distinto.");
     }
@@ -401,7 +426,6 @@ public class DocumentService implements DocumentsApi {
         latestVersion(sourceDocumentId).orElseThrow(() -> new UnprocessableException("NO_FILE", "Este documento no tiene archivo que mover."));
     List<DocumentPage> pages = pageRepository.findByDocumentVersionIdOrderByPageNumberAsc(latest.getId());
 
-    Completeness before = completenessOf(source.getExpedienteId());
     String previousStatus = target.getStatus().name();
     int versionNumber = target.startNewVersion();
     DocumentVersion moved =
@@ -653,6 +677,14 @@ public class DocumentService implements DocumentsApi {
    */
   public Document addCustomDocument(UUID expedienteId, String name, UUID participantId, Actor actor) {
     String cleaned = validCustomName(name);
+    Completeness before = completenessOf(expedienteId);
+    Document document = createCustom(expedienteId, cleaned, participantId, actor);
+    documentRepository.flush();
+    publishCompletenessChanges(expedienteId, before);
+    return document;
+  }
+
+  private Document createCustom(UUID expedienteId, String cleaned, UUID participantId, Actor actor) {
     List<Document> existing = documentRepository.findByExpedienteId(expedienteId);
     boolean duplicate =
         existing.stream()
@@ -661,12 +693,9 @@ public class DocumentService implements DocumentsApi {
     if (duplicate) {
       throw new ConflictException("DOCUMENT_NAME_DUPLICATE", "Ya existe un documento con ese nombre en este expediente.");
     }
-    Completeness before = completenessOf(expedienteId);
     Document document = documentRepository.save(Document.custom(expedienteId, cleaned, participantId));
     events.publishEvent(
         new DocumentFollowUpChanged(expedienteId, document.getId(), document.getType(), cleaned, DocumentFollowUp.CUSTOM_ADDED, null, actor));
-    documentRepository.flush();
-    publishCompletenessChanges(expedienteId, before);
     return document;
   }
 

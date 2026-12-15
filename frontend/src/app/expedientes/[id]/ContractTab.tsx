@@ -1,5 +1,7 @@
 "use client";
 
+import { ApprovalsCard } from "@/components/contracts/ApprovalsCard";
+import { DocumentViewerModal } from "@/components/documents/DocumentViewerModal";
 import { SignaturePad } from "@/components/signature/SignaturePad";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -7,6 +9,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
+import { sendContractToSignature } from "@/lib/api/approvals";
 import {
   generateContract,
   getContractData,
@@ -28,7 +31,7 @@ import { errorText } from "@/lib/errors";
 import { frontendLink } from "@/lib/share-links";
 import { contractStatusLabels, contractStatusTone, formatDate, formatDateTime, formatMoney } from "@/lib/labels";
 import { useCan } from "@/lib/permissions";
-import { CircleAlert, Copy, Download, FileText, Loader2, PenLine, Upload } from "lucide-react";
+import { CircleAlert, Copy, Download, Eye, FileText, Loader2, PenLine, Send, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExpedienteContext } from "./page";
 import { SignedContractCard } from "./SignedContractCard";
@@ -42,6 +45,7 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
   const [busy, setBusy] = useState<string | null>(null);
   const [signing, setSigning] = useState<ContractGenerationResponse | null>(null);
   const [showSuperseded, setShowSuperseded] = useState(false);
+  const [viewing, setViewing] = useState<{ id: string; version: number } | null>(null);
 
   const load = useCallback(() => {
     getContractReadiness(expediente.id).then(setReadiness).catch(() => undefined);
@@ -68,8 +72,23 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
       showToast(
         mode === "draft"
           ? "Borrador generado: «Borrador — no listo para firma». Los datos que faltan aparecen señalados en el documento."
-          : "Contrato generado y enviado a firma. Comparte con cada firmante su liga personal.",
+          : "Versión para firma generada. Queda en revisión: solicita los dos vistos buenos para poder enviarla a firma.",
       );
+      await refresh();
+    } catch (err) {
+      showToast(errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // CC#60: el servidor vuelve a comprobar los dos vistos buenos antes de crear las ligas.
+  const send = async (contractId: string) => {
+    setBusy("send");
+    try {
+      const result = await sendContractToSignature(contractId);
+      setLinks(result.signingLinks.map(withFrontendUrl));
+      showToast("Contrato enviado a firma. Comparte con cada firmante su liga personal.");
       await refresh();
     } catch (err) {
       showToast(errorText(err));
@@ -95,6 +114,12 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
   return (
     <div className="flex flex-col gap-6">
       <SignedContractCard expedienteId={expediente.id} onUploaded={refresh} />
+      <ApprovalsCard
+        expedienteId={expediente.id}
+        stamp={(contracts ?? []).map((c) => `${c.id}:${c.status}`).join("|")}
+        onChanged={load}
+        onViewContract={(id, version) => setViewing({ id, version })}
+      />
       <Card>
         <CardHeader
           title="Generar contrato"
@@ -127,7 +152,7 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
         ) : null}
         {readiness && readiness.ready ? (
           <p className="mb-4 rounded-lg bg-success-bg px-3 py-2 text-sm text-success-text">
-            No falta nada indispensable: el contrato se puede enviar a firma.
+            No falta nada indispensable: ya se puede generar la versión para firma.
           </p>
         ) : null}
         {readiness && (readiness.reviewItems?.length ?? 0) > 0 ? (
@@ -161,7 +186,7 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
               {can("CONTRACT_GENERATE") ? (
                 <Button onClick={() => generate("final")} disabled={busy !== null || !readiness?.ready}>
                   {busy === "final" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />}
-                  Generar contrato y enviar a firma
+                  Generar versión para firma
                 </Button>
               ) : null}
               <Button variant={can("CONTRACT_GENERATE") ? "secondary" : "primary"} onClick={() => generate("draft")} disabled={busy !== null}>
@@ -194,6 +219,9 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
           key={c.id}
           contract={c}
           onDownload={download}
+          onView={() => setViewing({ id: c.id, version: c.versionNumber })}
+          onSend={() => send(c.id)}
+          sending={busy === "send"}
           onSignIntermediary={() => setSigning(c)}
           onChanged={refresh}
           onNewLink={(link) => setLinks((prev) => [...prev.filter((l) => l.signatureId !== link.signatureId), withFrontendUrl(link)])}
@@ -212,7 +240,7 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
                   <span>
                     Versión {c.versionNumber} · {formatDateTime(c.generatedAt)} — <span className="text-muted">{c.supersededReason}</span>
                   </span>
-                  {c.hasPdf ? (
+                  {c.hasPdf && !c.blockedReason ? (
                     <Button variant="ghost" size="sm" onClick={() => download(c.id, "pdf")}>
                       <Download className="h-4 w-4" aria-hidden /> PDF
                     </Button>
@@ -223,6 +251,14 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
           ) : null}
         </Card>
       ) : null}
+
+      <DocumentViewerModal
+        key={viewing?.id ?? "closed"}
+        kind="contract"
+        versionId={viewing?.id ?? null}
+        title={viewing ? `Contrato — versión ${viewing.version}` : ""}
+        onClose={() => setViewing(null)}
+      />
 
       {signing ? (
         <IntermediarySignModal
@@ -243,12 +279,18 @@ export function ContractTab({ expediente, reload, freshSigningLinks: links, setF
 function ContractCard({
   contract: c,
   onDownload,
+  onView,
+  onSend,
+  sending,
   onSignIntermediary,
   onChanged,
   onNewLink,
 }: {
   contract: ContractGenerationResponse;
   onDownload: (id: string, file: "pdf" | "docx" | "signed") => void;
+  onView: () => void;
+  onSend: () => void;
+  sending: boolean;
   onSignIntermediary: () => void;
   onChanged: () => Promise<void>;
   onNewLink: (link: SigningLinkResponse) => void;
@@ -257,7 +299,9 @@ function ContractCard({
   const can = useCan();
   const fileRef = useRef<HTMLInputElement>(null);
   const [deliveryMethod, setDeliveryMethod] = useState("En persona");
-  const awaiting = c.status === "GENERATED" || c.status === "PARTIALLY_SIGNED";
+  const blocked = Boolean(c.blockedReason);
+  const inReview = c.status === "GENERATED" && !c.draft && !c.releasedAt;
+  const awaiting = (c.status === "GENERATED" || c.status === "PARTIALLY_SIGNED") && !inReview && !blocked;
   const intermediaryPending = c.signatures.some((s) => s.party === "INTERMEDIARY" && s.status === "PENDING");
 
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -284,7 +328,7 @@ function ContractCard({
           </p>
           {c.documentSha256 ? <p className="mt-1 break-all font-mono text-[11px] text-muted">Huella SHA-256: {c.documentSha256}</p> : null}
         </div>
-        <Badge tone={contractStatusTone[c.status]}>{contractStatusLabels[c.status]}</Badge>
+        <Badge tone={inReview ? "warning" : contractStatusTone[c.status]}>{inReview ? "En revisión" : contractStatusLabels[c.status]}</Badge>
       </div>
 
       {c.status === "DRAFT_INCOMPLETE" && c.missingItems.length > 0 ? (
@@ -301,15 +345,36 @@ function ContractCard({
         </div>
       ) : null}
 
+      {blocked ? (
+        <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-warning-bg px-3 py-2 text-sm text-warning-text">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            No se puede descargar ni {c.releasedAt ? "continuar con la firma" : "enviar a firma"}. {c.blockedReason}
+          </span>
+        </p>
+      ) : null}
+
       <div className="mt-3 flex flex-wrap gap-2">
+        {inReview && !blocked && can("CONTRACT_GENERATE") ? (
+          <Button size="sm" onClick={onSend} disabled={sending}>
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />} Enviar a firma
+          </Button>
+        ) : null}
         {c.hasPdf ? (
+          <Button variant="secondary" size="sm" onClick={onView}>
+            <Eye className="h-4 w-4" aria-hidden /> Leer
+          </Button>
+        ) : null}
+        {c.hasPdf && !blocked ? (
           <Button variant="secondary" size="sm" onClick={() => onDownload(c.id, "pdf")}>
             <Download className="h-4 w-4" aria-hidden /> PDF
           </Button>
         ) : null}
-        <Button variant="ghost" size="sm" onClick={() => onDownload(c.id, "docx")}>
-          <Download className="h-4 w-4" aria-hidden /> Word
-        </Button>
+        {!blocked ? (
+          <Button variant="ghost" size="sm" onClick={() => onDownload(c.id, "docx")}>
+            <Download className="h-4 w-4" aria-hidden /> Word
+          </Button>
+        ) : null}
         {c.hasSignedPackage ? (
           <Button size="sm" onClick={() => onDownload(c.id, "signed")}>
             <Download className="h-4 w-4" aria-hidden /> Contrato firmado + constancia de firmas

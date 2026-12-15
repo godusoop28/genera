@@ -1,6 +1,8 @@
 import { PageContainer } from "@/components/layout/PageContainer";
 import { AccountSettingsForm } from "@/components/settings/AccountSettingsForm";
+import { BackupCard } from "@/components/settings/BackupCard";
 import { ChangePasswordCard } from "@/components/settings/ChangePasswordCard";
+import { ContractApproversCard } from "@/components/settings/ContractApproversCard";
 import { FeasibilityPromptsCard } from "@/components/settings/FeasibilityPromptsCard";
 import { FontSizeControl } from "@/components/settings/FontSizeControl";
 import { FollowUpSettingsCard, LeadSourcesCard } from "@/components/settings/LeadSourcesCard";
@@ -19,6 +21,8 @@ export default function ConfiguracionPage() {
           <ChangePasswordCard />
           <ThemeSwitcher />
           <FontSizeControl />
+          <ContractApproversCard />
+          <BackupCard />
         </div>
         <div className="flex flex-col gap-6">
           <NotificationSettingsCard />

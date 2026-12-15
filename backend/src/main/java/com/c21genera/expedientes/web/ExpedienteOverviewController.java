@@ -84,12 +84,17 @@ public class ExpedienteOverviewController {
 
   public record DocumentProgress(int required, int received, int accepted) {}
 
-  public record OverviewItem(ExpedienteResponse expediente, DocumentProgress documents) {}
+  /** matchedFields (CC#59): en qué campos coincidió la búsqueda; vacío si no se buscó nada. */
+  public record OverviewItem(ExpedienteResponse expediente, DocumentProgress documents, List<String> matchedFields) {}
 
   public record Counts(long total, long pending, long inReview, long complete) {}
 
-  /** counts: solo los activos; archived: cuántos archivados puede ver el usuario; closed (CC#32): activos con cierre completado. */
-  public record OverviewResponse(PageResponse<OverviewItem> page, Counts counts, long archived, long closed) {}
+  /**
+   * counts: solo los activos; archived: cuántos archivados puede ver el usuario; closed (CC#32): activos con cierre completado.
+   * searchReach (CC#59): coincidencias de la búsqueda sin contar los filtros (null si no se buscó nada).
+   */
+  public record OverviewResponse(
+      PageResponse<OverviewItem> page, Counts counts, long archived, long closed, ExpedienteService.SearchReach searchReach) {}
 
   /**
    * Nivel 1 del reporte (Control de Cambios #24/#26): categoría → subcategoría + operación. subtypeId
@@ -142,16 +147,24 @@ public class ExpedienteOverviewController {
 
     Page<Expediente> page = expedienteService.search(owner, q, group == null ? null : group.statuses(), filter, archived, closed, Pagination.cap(pageable));
     Map<UUID, DocumentProgressView> progress = documentsApi.documentProgressOf(page.map(Expediente::getId).getContent());
+    Map<UUID, List<String>> matched = expedienteService.matchedFields(page.getContent(), q);
     PageResponse<OverviewItem> items =
         PageResponse.of(
             page.map(
                 e -> {
                   DocumentProgressView p = progress.get(e.getId());
                   return new OverviewItem(
-                      ExpedienteResponse.from(e), p == null ? new DocumentProgress(0, 0, 0) : new DocumentProgress(p.required(), p.received(), p.accepted()));
+                      ExpedienteResponse.from(e),
+                      p == null ? new DocumentProgress(0, 0, 0) : new DocumentProgress(p.required(), p.received(), p.accepted()),
+                      matched.getOrDefault(e.getId(), List.of()));
                 }));
 
-    return new OverviewResponse(items, countsOf(expedienteService.countByStatus(owner, filter)), expedienteService.countArchived(owner), expedienteService.countClosed(owner));
+    return new OverviewResponse(
+        items,
+        countsOf(expedienteService.countByStatus(owner, filter)),
+        expedienteService.countArchived(owner),
+        expedienteService.countClosed(owner),
+        expedienteService.searchReach(owner, q));
   }
 
   @GetMapping("/portfolio")

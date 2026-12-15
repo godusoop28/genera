@@ -270,7 +270,7 @@ public class ExpedienteService implements ExpedienteLifecycleApi {
   }
 
   /**
-   * Listado con búsqueda (folio, clave del inmueble, titular o domicilio), filtro por estatus y
+   * Listado con búsqueda (campos y reglas en {@link ExpedienteTextSearch}), filtro por estatus y
    * filtros de cartera. ownerUserId null = todos los expedientes; si no, solo
    * los asignados a ese asesor. archived = solo los archivados; si no, solo los activos.
    */
@@ -292,20 +292,51 @@ public class ExpedienteService implements ExpedienteLifecycleApi {
     if (statuses != null && !statuses.isEmpty()) {
       spec = spec.and((root, q, cb) -> root.get("status").in(statuses));
     }
-    String term = blankToNull(query);
-    if (term != null) {
-      // "!" escapa los comodines que el usuario escriba ("%", "_").
-      String like = "%" + term.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-      spec =
-          spec.and(
-              (root, q, cb) ->
-                  cb.or(
-                      cb.like(cb.lower(root.get("folio")), like, '!'),
-                      cb.like(cb.lower(cb.coalesce(root.<String>get("propertyKey"), "")), like, '!'),
-                      cb.like(cb.lower(root.get("ownerDisplayName")), like, '!'),
-                      cb.like(cb.lower(cb.coalesce(root.<String>get("propertyAddress"), "")), like, '!')));
+    List<String> words = ExpedienteTextSearch.words(query);
+    if (!words.isEmpty()) {
+      spec = spec.and(ExpedienteTextSearch.matching(words));
     }
     return expedienteRepository.findAll(spec, pageable);
+  }
+
+  /** active/archived: cuántos expedientes que el usuario puede ver coinciden con la búsqueda sin contar ningún filtro. */
+  public record SearchReach(long active, long archived) {}
+
+  /**
+   * Control de Cambios #59: para avisar que la búsqueda sí tiene coincidencias pero un filtro las
+   * esconde. Solo cuenta lo que el usuario puede ver. null = no se está buscando nada.
+   */
+  @Transactional(readOnly = true)
+  public SearchReach searchReach(UUID ownerUserId, String query) {
+    List<String> words = ExpedienteTextSearch.words(query);
+    if (words.isEmpty()) {
+      return null;
+    }
+    Specification<Expediente> spec = visibleWith(ownerUserId, PortfolioFilter.NONE).and(ExpedienteTextSearch.matching(words));
+    return new SearchReach(
+        expedienteRepository.count(spec.and((root, q, cb) -> cb.isNull(root.get("archivedAt")))),
+        expedienteRepository.count(spec.and((root, q, cb) -> cb.isNotNull(root.get("archivedAt")))));
+  }
+
+  /** Control de Cambios #59: en qué campos coincidió cada expediente de la página (vacío si no se está buscando). */
+  @Transactional(readOnly = true)
+  public Map<UUID, List<String>> matchedFields(List<Expediente> page, String query) {
+    List<String> words = ExpedienteTextSearch.words(query);
+    if (words.isEmpty() || page.isEmpty()) {
+      return Map.of();
+    }
+    List<UUID> ids = page.stream().map(Expediente::getId).toList();
+    Map<UUID, List<ExpedienteParticipant>> participants =
+        participantRepository.findByExpedienteIdIn(ids).stream()
+            .collect(java.util.stream.Collectors.groupingBy(ExpedienteParticipant::getExpedienteId));
+    Map<UUID, ManualClientData> clients =
+        manualClientDataRepository.findAllById(ids).stream()
+            .collect(java.util.stream.Collectors.toMap(ManualClientData::getExpedienteId, java.util.function.Function.identity()));
+    return page.stream()
+        .collect(
+            java.util.stream.Collectors.toMap(
+                Expediente::getId,
+                e -> ExpedienteTextSearch.matchedFields(words, e, participants.getOrDefault(e.getId(), List.of()), clients.get(e.getId()))));
   }
 
   /** Archivados que puede ver el usuario (ownerUserId null = todos). */

@@ -1,6 +1,6 @@
 package com.c21genera.feasibility.infrastructure;
 
-import com.c21genera.feasibility.infrastructure.OpenAiBackgroundClient.Citation;
+import com.c21genera.shared.ai.OpenAiBackgroundClient.Citation;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

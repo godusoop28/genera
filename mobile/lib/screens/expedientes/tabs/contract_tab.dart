@@ -64,7 +64,7 @@ class _ContractTabState extends State<ContractTab> {
             context,
             mode == 'draft'
                 ? 'Borrador generado: «Borrador — no listo para firma». Lo que falta queda señalado en el documento.'
-                : 'Contrato generado y enviado a firma. Comparte con cada firmante su liga personal.');
+                : 'Versión para firma generada. Los vistos buenos y el envío a firma se hacen en la versión web.');
       }
       await refresh();
     } catch (err) {
@@ -132,7 +132,7 @@ class _ContractTabState extends State<ContractTab> {
                 ),
               ),
             if (r != null && r.ready)
-              const Padding(padding: EdgeInsets.only(bottom: 12), child: Notice(tone: Tone.success, text: 'No falta nada indispensable: el contrato se puede enviar a firma.')),
+              const Padding(padding: EdgeInsets.only(bottom: 12), child: Notice(tone: Tone.success, text: 'No falta nada indispensable: ya se puede generar la versión para firma.')),
             if (r != null && r.reviewItems.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -151,7 +151,7 @@ class _ContractTabState extends State<ContractTab> {
               ),
             // CC#53: el asesor (Preparar contrato) genera borradores aunque falten datos.
             if (auth.can('CONTRACT_GENERATE') && e.correctable) ...[
-              Btn('Generar contrato y enviar a firma', icon: Icons.description_outlined, loading: busy == 'final', onPressed: busy != null || !(r?.ready ?? false) ? null : () => generate('final')),
+              Btn('Generar versión para firma', icon: Icons.description_outlined, loading: busy == 'final', onPressed: busy != null || !(r?.ready ?? false) ? null : () => generate('final')),
               const SizedBox(height: 8),
               Btn('Generar borrador', variant: BtnVariant.secondary, loading: busy == 'draft', onPressed: busy != null ? null : () => generate('draft')),
             ] else if (auth.can('CONTRACT_PREPARE') && e.correctable) ...[
@@ -333,10 +333,15 @@ class _ContractCardState extends State<_ContractCard> {
           const SizedBox(height: 10),
           Notice(tone: Tone.warning, icon: Icons.error_outline, title: 'Borrador incompleto: no se puede firmar', text: 'Pendientes: ${ct.missingItems.join('; ')}'),
         ],
+        // CC#60: sin los dos vistos buenos el servidor no entrega el archivo ni lo manda a firma.
+        if (ct.blockedReason != null) ...[
+          const SizedBox(height: 10),
+          Notice(tone: Tone.warning, icon: Icons.error_outline, title: 'No se puede descargar ni firmar', text: ct.blockedReason!),
+        ],
         const SizedBox(height: 10),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          if (ct.hasPdf) Btn('PDF', icon: Icons.download_outlined, small: true, variant: BtnVariant.secondary, onPressed: () => widget.onDownload(ct.id, 'pdf')),
-          Btn('Word', icon: Icons.download_outlined, small: true, variant: BtnVariant.ghost, onPressed: () => widget.onDownload(ct.id, 'docx')),
+          if (ct.hasPdf && ct.blockedReason == null) Btn('PDF', icon: Icons.download_outlined, small: true, variant: BtnVariant.secondary, onPressed: () => widget.onDownload(ct.id, 'pdf')),
+          if (ct.blockedReason == null) Btn('Word', icon: Icons.download_outlined, small: true, variant: BtnVariant.ghost, onPressed: () => widget.onDownload(ct.id, 'docx')),
           if (ct.hasSignedPackage) Btn('Contrato firmado + constancia', icon: Icons.download_outlined, small: true, onPressed: () => widget.onDownload(ct.id, 'signed')),
         ]),
         if (ct.signatures.isNotEmpty) ...[
@@ -378,7 +383,7 @@ class _ContractCardState extends State<_ContractCard> {
               ]),
             ),
         ],
-        if (awaiting && auth.can('CONTRACT_SIGN')) ...[
+        if (awaiting && ct.releasedAt != null && ct.blockedReason == null && auth.can('CONTRACT_SIGN')) ...[
           const SizedBox(height: 8),
           Divider(color: c.border),
           const SizedBox(height: 8),

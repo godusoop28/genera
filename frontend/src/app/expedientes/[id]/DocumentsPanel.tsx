@@ -1,6 +1,9 @@
 "use client";
 
+import { ApprovalsCard } from "@/components/contracts/ApprovalsCard";
+import { AiConsultation } from "@/components/documents/AiConsultation";
 import { DocumentViewerModal } from "@/components/documents/DocumentViewerModal";
+import { PrintRequestsCard } from "@/components/documents/PrintRequestsCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -22,6 +25,7 @@ import {
   markDocumentPending,
   markNotApplicable,
   moveDocumentFile,
+  moveDocumentFileToOther,
   rejectDocument,
   renameDocument,
   reprocessAllDocuments,
@@ -153,6 +157,9 @@ export function DocumentsPanel({
   const [addingDocument, setAddingDocument] = useState(false);
   // Control de Cambios #48: varias escrituras por propiedad (otro terreno o la construcción).
   const [addingDeed, setAddingDeed] = useState<string | null>(null);
+  // CC#57: "Consultar con IA" (documentId: el documento desde el que se abrió, ya seleccionado).
+  const [consulting, setConsulting] = useState<{ documentId?: string } | null>(null);
+  const [printViewing, setPrintViewing] = useState<{ id: string; title: string } | null>(null);
   const names = Object.fromEntries(participants.map((p) => [p.id, p.fullName]));
   const canReprocess =
     can("DOCUMENT_ACCEPT") ||
@@ -261,6 +268,21 @@ export function DocumentsPanel({
             extracción automática continúa. Puedes seguir trabajando; la
             información se actualiza sola.
           </p>
+        ) : null}
+        <PrintRequestsCard
+          expedienteId={expediente.id}
+          onOpen={(id, title) => setPrintViewing({ id, title })}
+        />
+        {can("DOCUMENT_AI_CONSULT") && withFiles.length > 0 ? (
+          <div className="mb-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setConsulting({})}
+            >
+              <Bot className="h-4 w-4" aria-hidden /> Consultar con IA
+            </Button>
+          </div>
         ) : null}
         {canReprocess && withFiles.length > 0 ? (
           <div className="mb-3">
@@ -400,6 +422,11 @@ export function DocumentsPanel({
                               : undefined
                           }
                           onChanged={onChanged}
+                          onConsult={
+                            can("DOCUMENT_AI_CONSULT")
+                              ? () => setConsulting({ documentId: doc.id })
+                              : undefined
+                          }
                           canUpload={can("DOCUMENT_UPLOAD")}
                           canAccept={can("DOCUMENT_ACCEPT")}
                           canReturn={can("DOCUMENT_RETURN")}
@@ -456,6 +483,28 @@ export function DocumentsPanel({
             : "Mostrar también documentos que no aplican a este expediente"}
         </button>
       </Card>
+
+      <ApprovalsCard
+        expedienteId={expediente.id}
+        only="DOCUMENTS"
+        stamp={(documents ?? [])
+          .map((d) => `${d.id}:${d.currentVersionNumber}:${d.status}`)
+          .join("|")}
+      />
+
+      {consulting ? (
+        <AiConsultation
+          expedienteId={expediente.id}
+          initialDocumentId={consulting.documentId}
+          onClose={() => setConsulting(null)}
+        />
+      ) : null}
+      <DocumentViewerModal
+        key={printViewing?.id ?? "print-closed"}
+        versionId={printViewing?.id ?? null}
+        title={printViewing?.title ?? ""}
+        onClose={() => setPrintViewing(null)}
+      />
 
       <NotaryStagesPanel
         expedienteId={expediente.id}
@@ -541,6 +590,8 @@ interface RowProps {
   names: Record<string, string>;
   participantName?: string;
   onChanged: (updated?: DocumentResponse) => Promise<void>;
+  /** CC#57: solo quien puede consultar con IA. */
+  onConsult?: () => void;
   canUpload: boolean;
   canAccept: boolean;
   canReturn: boolean;
@@ -559,6 +610,7 @@ function DocumentRow({
   names,
   participantName,
   onChanged,
+  onConsult,
   canUpload,
   canAccept,
   canReturn,
@@ -874,7 +926,7 @@ function DocumentRow({
             aunque fue cargado como {docLabel}. Los datos que se leyeron se
             conservaron.
           </p>
-          {canUpload && moveTargets.length > 0 ? (
+          {canUpload ? (
             <Button
               variant="secondary"
               size="sm"
@@ -999,10 +1051,12 @@ function DocumentRow({
             Reprocesar con IA
           </Button>
         ) : null}
-        {v &&
-        canUpload &&
-        doc.status !== "ACCEPTED" &&
-        moveTargets.length > 0 ? (
+        {v && onConsult && doc.status !== "NOT_APPLICABLE" ? (
+          <Button variant="ghost" size="sm" onClick={onConsult}>
+            <Bot className="h-4 w-4" aria-hidden /> Consultar con IA
+          </Button>
+        ) : null}
+        {v && canUpload && doc.status !== "ACCEPTED" ? (
           <Button variant="ghost" size="sm" onClick={() => setMoving(true)}>
             <ArrowRightLeft className="h-4 w-4" aria-hidden /> Cambiar tipo de
             documento
@@ -1344,11 +1398,16 @@ function DocumentRow({
           targets={moveTargets}
           names={names}
           onCancel={() => setMoving(false)}
-          onConfirm={async (targetId) => {
+          onConfirm={async (targetId, customName) => {
             const target = allDocuments.find((d) => d.id === targetId);
             await act(
-              () => moveDocumentFile(doc.id, targetId),
-              `El archivo se movió a ${target ? documentName(target) : "otro documento"} y se está leyendo con su tipo correcto.`,
+              () =>
+                targetId === OTHER_DOCUMENT
+                  ? moveDocumentFileToOther(doc.id, customName)
+                  : moveDocumentFile(doc.id, targetId),
+              targetId === OTHER_DOCUMENT
+                ? `El documento quedó como «${customName}». El nombre se puede corregir después con el lápiz.`
+                : `El archivo se movió a ${target ? documentName(target) : "otro documento"} y se está leyendo con su tipo correcto.`,
             );
             setMoving(false);
           }}
@@ -1790,6 +1849,9 @@ function FieldRow({
   );
 }
 
+/** CC#56: opción «Otro» de "Cambiar tipo de documento". */
+const OTHER_DOCUMENT = "OTHER";
+
 function MoveModal({
   document: doc,
   targets,
@@ -1801,9 +1863,11 @@ function MoveModal({
   targets: DocumentResponse[];
   names: Record<string, string>;
   onCancel: () => void;
-  onConfirm: (targetId: string) => Promise<void>;
+  onConfirm: (targetId: string, customName: string) => Promise<void>;
 }) {
-  const [target, setTarget] = useState(targets[0]?.id ?? "");
+  const [target, setTarget] = useState(targets[0]?.id ?? OTHER_DOCUMENT);
+  const [customName, setCustomName] = useState(doc.customName ?? "");
+  const other = target === OTHER_DOCUMENT;
   const [busy, setBusy] = useState(false);
   return (
     <Modal
@@ -1816,11 +1880,11 @@ function MoveModal({
             Cancelar
           </Button>
           <Button
-            disabled={!target || busy}
+            disabled={busy || (other && !customName.trim())}
             onClick={async () => {
               setBusy(true);
               try {
-                await onConfirm(target);
+                await onConfirm(target, customName.trim());
               } finally {
                 setBusy(false);
               }
@@ -1855,7 +1919,24 @@ function MoveModal({
               : ""}
           </option>
         ))}
+        <option value={OTHER_DOCUMENT}>Otro (escribir el nombre)</option>
       </select>
+      {other ? (
+        <div className="mt-3">
+          <Input
+            label="Nombre del documento"
+            value={customName}
+            maxLength={120}
+            autoFocus
+            placeholder="Ej. Constancia de no adeudo"
+            onChange={(e) => setCustomName(e.target.value)}
+          />
+          <p className="mt-1 text-xs text-muted">
+            Revísalo antes de guardar; también se puede corregir después sin
+            volver a subir el archivo. Las versiones anteriores se conservan.
+          </p>
+        </div>
+      ) : null}
     </Modal>
   );
 }

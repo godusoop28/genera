@@ -902,15 +902,20 @@ class ContractGeneration {
         missingItems = _ls(j['missingItems']),
         hasPdf = _b(j['hasPdf']),
         hasSignedPackage = _b(j['hasSignedPackage']),
+        draft = _b(j['draft']),
+        releasedAt = _s(j['releasedAt']),
+        blockedReason = _s(j['blockedReason']),
         deliveredAt = _s(j['deliveredAt']),
         deliveryMethod = _s(j['deliveryMethod']),
         supersededReason = _s(j['supersededReason']),
         signatures = _list(j['signatures'], ContractSignature.fromJson);
   final String id, generatedAt, status;
   final int versionNumber;
-  final String? documentSha256, variantSummary, deliveredAt, deliveryMethod, supersededReason;
+
+  /// CC#60: releasedAt = cuándo se envió a firma; blockedReason = qué visto bueno falta.
+  final String? documentSha256, variantSummary, deliveredAt, deliveryMethod, supersededReason, releasedAt, blockedReason;
   final List<String> missingItems;
-  final bool hasPdf, hasSignedPackage;
+  final bool hasPdf, hasSignedPackage, draft;
   final List<ContractSignature> signatures;
 }
 

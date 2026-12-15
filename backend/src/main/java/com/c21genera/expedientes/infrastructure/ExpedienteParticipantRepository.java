@@ -14,6 +14,8 @@ public interface ExpedienteParticipantRepository extends JpaRepository<Expedient
 
   List<ExpedienteParticipant> findByExpedienteIdOrderByOrdinalAsc(UUID expedienteId);
 
+  List<ExpedienteParticipant> findByExpedienteIdIn(Collection<UUID> expedienteIds);
+
   /**
    * Titulares (propietario o copropietario) de los expedientes que siguen en
    * curso; filas: expedienteId, nombre completo. La comparación de nombres se

@@ -76,9 +76,14 @@ public final class ContractDtos {
       String deliveryMethod,
       Instant supersededAt,
       String supersededReason,
-      List<SignatureResponse> signatures) {
+      List<SignatureResponse> signatures,
+      boolean draft,
+      /* Control de Cambios #60: cuándo se envió a firma (null = en revisión). */
+      Instant releasedAt,
+      /* Por qué no se puede descargar ni enviar a firma; null = se puede. */
+      String blockedReason) {
 
-    public static ContractGenerationResponse from(ContractGeneration c, List<ContractSignature> signatures) {
+    public static ContractGenerationResponse from(ContractGeneration c, List<ContractSignature> signatures, String blockedReason) {
       return new ContractGenerationResponse(
           c.getId(),
           c.getExpedienteId(),
@@ -96,7 +101,10 @@ public final class ContractDtos {
           c.getDeliveryMethod(),
           c.getSupersededAt(),
           c.getSupersededReason(),
-          signatures.stream().map(SignatureResponse::from).toList());
+          signatures.stream().map(SignatureResponse::from).toList(),
+          c.isDraft(),
+          c.getReleasedAt(),
+          blockedReason);
     }
   }
 

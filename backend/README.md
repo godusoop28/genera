@@ -186,6 +186,62 @@ hace nada si la variable está vacía, y nunca corre en `prod`).
   `// TODO: Confirmar dato canónico con CENTURY 21 Genera antes de
   producción`, nunca mostrada al usuario final.
 
+### Vistos buenos antes de descargar o firmar (Control de Cambios #60, V061)
+
+Cada expediente necesita dos vistos buenos independientes: documentos y contrato. Los da
+únicamente la cuenta asignada a cada uno en Configuración (`CONTRACT_APPROVER_ASSIGN`); ser
+administrador no basta, y si falta asignar a alguien el contrato queda bloqueado. El visto bueno
+vale para la huella exacta de lo revisado: si cambian los documentos o la versión del contrato deja
+de valer y el historial se conserva. `ContractApprovalService` lo comprueba al descargar, enviar a
+firma, reemitir ligas y firmar desde el sistema. Los borradores (CC#53) y la carga de contratos ya
+firmados (CC#20) no se bloquean. Generar la versión para firma ya no la envía: eso se hace con
+`POST /internal/contracts/{id}/send-to-signature`.
+
+## Imprimir sin descargar (Control de Cambios #55, V060)
+
+Todos los que pueden consultar un documento lo imprimen con marca de agua (nombre, fecha y hora);
+el servidor entrega imágenes ya marcadas y registra el **intento**: el navegador no informa si se
+imprimió. Solo `ADMINISTRATOR` tiene `DOCUMENT_DOWNLOAD` (`DIRECTOR` lo perdió en V060). El
+asesor puede pedir que lo imprima el administrador; autorizarlo (`DOCUMENT_PRINT_AUTHORIZE`) no
+da descarga.
+
+## Buscador de expedientes (Control de Cambios #59)
+
+Busca en: nombre de la propiedad, clave, folio, cliente y participantes, asesor, domicilio y tipo
+de inmueble. Coincidencia parcial, sin distinguir mayúsculas, acentos ni espacios de más.
+
+Causa del problema reportado: la búsqueda solo miraba folio, clave, dueño y domicilio, así que
+«La Salle» o el nombre de la asesora nunca coincidían, y los filtros activos ocultaban resultados
+sin avisar. Ahora `ExpedienteTextSearch` cubre todos esos campos, la respuesta dice en cuáles
+coincidió y `searchReach` cuenta las coincidencias fuera de los filtros (solo entre expedientes que
+el usuario puede ver). No se busca dentro de los archivos adjuntos.
+
+## Consultar con IA (Control de Cambios #57, V062)
+
+`DOCUMENT_AI_CONSULT` (administrador y directivos). Se consultan solo los documentos elegidos y
+solo cuando alguien pregunta; la conversación es privada de quien la hizo. No usa fuentes legales
+externas y no modifica nada. Requiere `OPENAI_API_KEY`.
+
+## Respaldo completo (Control de Cambios #58, V063)
+
+Configuración → Respaldo completo (`BACKUP_MANAGE`, administrador). El archivo `.c21backup` va
+cifrado con la contraseña que escribe la persona; **sin ella no se puede abrir**. Se conserva 24 h en
+el servidor y solo cuenta como respaldo cuando se guardó. Las variables de entorno (claves, tokens)
+no van incluidas: guárdalas aparte.
+
+Comprobar un archivo, sin restaurar nada (pide la contraseña o usa `BACKUP_PASSWORD`):
+
+```bash
+java -Dloader.main=com.c21genera.backup.archive.BackupTool -cp app.jar \
+  org.springframework.boot.loader.launch.PropertiesLauncher verify respaldo.c21backup
+```
+
+Restaurar: igual, con `restore respaldo.c21backup carpeta-vacia` y las variables
+`RESTORE_DATABASE_URL`, `RESTORE_DATABASE_USERNAME` y `RESTORE_DATABASE_PASSWORD`. Se niega si
+la base o la carpeta no están vacías, así que nunca sobrescribe producción. Para probar el sistema
+restaurado arráncalo con `STORAGE_PROVIDER=filesystem` apuntando a esa carpeta y **sin**
+credenciales de correo, WhatsApp ni OpenAI, para que no envíe nada pendiente.
+
 ## Base de datos
 
 PostgreSQL únicamente, migraciones con Flyway (`V001`...`V011`, secuenciales

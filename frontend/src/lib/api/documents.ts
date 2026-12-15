@@ -80,6 +80,11 @@ export function moveDocumentFile(documentId: string, targetDocumentId: string) {
   return apiClient.post<DocumentResponse>(`/internal/documents/${documentId}/move`, { targetDocumentId });
 }
 
+/** CC#56: opción «Otro»: el archivo pasa a un documento con el nombre que se escriba. */
+export function moveDocumentFileToOther(documentId: string, customName: string) {
+  return apiClient.post<DocumentResponse>(`/internal/documents/${documentId}/move`, { customName });
+}
+
 /** overrideJustification solo aplica para aceptar por excepción un archivo con alertas. */
 export function acceptDocument(documentId: string, overrideJustification?: string) {
   return apiClient.post<DocumentResponse>(`/internal/documents/${documentId}/accept`, { overrideJustification });
@@ -150,4 +155,40 @@ export function getViewer(versionId: string) {
 /** Imagen de la página (1 = la primera) con la marca de agua de quien consulta. */
 export function getViewerPage(versionId: string, pageNumber: number) {
   return getBlob(`/internal/document-versions/${versionId}/view/pages/${pageNumber}`);
+}
+
+/** Control de Cambios #55: registra el intento; las páginas llegan ya con la marca de agua de quien imprime. */
+export function startPrint(versionId: string) {
+  return apiClient.post<{ id: string; pageCount: number; startedAt: string }>(`/internal/document-versions/${versionId}/print`);
+}
+
+export function getPrintPage(printId: string, pageNumber: number) {
+  return getBlob(`/internal/document-prints/${printId}/pages/${pageNumber}`);
+}
+
+export interface PrintRequestResponse {
+  id: string;
+  documentId: string;
+  documentVersionId: string;
+  documentName: string;
+  status: "PENDING" | "AUTHORIZED" | "DECLINED";
+  note?: string | null;
+  requestedByName: string;
+  requestedAt: string;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  decisionNote?: string | null;
+}
+
+/** El asesor pide que el administrador imprima el original; autorizarlo no le da descarga. */
+export function requestPrint(versionId: string, note: string) {
+  return apiClient.post<PrintRequestResponse>(`/internal/document-versions/${versionId}/print-requests`, { note: note.trim() || null });
+}
+
+export function listPrintRequests(expedienteId: string) {
+  return apiClient.get<PrintRequestResponse[]>(`/internal/expedientes/${expedienteId}/print-requests`);
+}
+
+export function decidePrintRequest(requestId: string, authorized: boolean) {
+  return apiClient.post<PrintRequestResponse>(`/internal/print-requests/${requestId}/decision`, { authorized });
 }

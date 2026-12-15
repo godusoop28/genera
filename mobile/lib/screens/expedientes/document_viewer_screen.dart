@@ -8,8 +8,8 @@ import '../../ui/widgets.dart';
 
 /// Visor de documentos sin descarga (Control de Cambios #6): el servidor manda cada página como
 /// imagen con marca de agua de quien consulta; el archivo original nunca llega al teléfono.
-/// Descargar o imprimir el original solo aparece para quien tiene el permiso (administrador y
-/// directivos, Control de Cambios #16); el asesor solo consulta. Zoom con botones o pellizcando, y
+/// Descargar el original solo aparece para el administrador; imprimir con marca de agua se hace
+/// desde la versión web (Control de Cambios #55). Zoom con botones o pellizcando, y
 /// una X para cerrar.
 class DocumentViewerScreen extends StatefulWidget {
   const DocumentViewerScreen({super.key, required this.versionId, required this.title});
@@ -110,7 +110,6 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
           IconButton(tooltip: 'Alejar', icon: const Icon(Icons.zoom_out), onPressed: () => _zoom(1 / 1.5)),
           IconButton(tooltip: 'Acercar', icon: const Icon(Icons.zoom_in), onPressed: () => _zoom(1.5)),
           if (canDownload) IconButton(tooltip: 'Descargar original', icon: const Icon(Icons.download_outlined), onPressed: _download),
-          if (canDownload) IconButton(tooltip: 'Imprimir', icon: const Icon(Icons.print_outlined), onPressed: _download),
         ],
       ),
       body: Column(children: [
@@ -123,7 +122,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
             const SizedBox(width: 6),
             Expanded(
               child: MutedText(
-                canDownload ? 'Vista protegida con marca de agua.' : 'Solo consulta: el documento no se puede descargar ni imprimir.',
+                canDownload ? 'Vista protegida con marca de agua.' : 'Solo consulta: no se puede descargar. Para imprimirlo con marca de agua usa la versión web.',
                 size: 12,
               ),
             ),

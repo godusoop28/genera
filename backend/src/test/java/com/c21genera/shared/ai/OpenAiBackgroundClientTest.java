@@ -1,8 +1,8 @@
-package com.c21genera.feasibility.infrastructure;
+package com.c21genera.shared.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.c21genera.feasibility.infrastructure.OpenAiBackgroundClient.ResponseState;
+import com.c21genera.shared.ai.OpenAiBackgroundClient.ResponseState;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 

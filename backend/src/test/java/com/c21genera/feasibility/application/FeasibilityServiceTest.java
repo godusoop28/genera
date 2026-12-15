@@ -36,9 +36,9 @@ import com.c21genera.feasibility.infrastructure.FeasibilityPromptVersionReposito
 import com.c21genera.feasibility.infrastructure.FeasibilityProperties;
 import com.c21genera.feasibility.infrastructure.FeasibilityReportRepository;
 import com.c21genera.feasibility.infrastructure.Geocoder;
-import com.c21genera.feasibility.infrastructure.OpenAiBackgroundClient;
-import com.c21genera.feasibility.infrastructure.OpenAiBackgroundClient.Citation;
-import com.c21genera.feasibility.infrastructure.OpenAiBackgroundClient.ResponseState;
+import com.c21genera.shared.ai.OpenAiBackgroundClient;
+import com.c21genera.shared.ai.OpenAiBackgroundClient.Citation;
+import com.c21genera.shared.ai.OpenAiBackgroundClient.ResponseState;
 import com.c21genera.feasibility.infrastructure.StaticMapRenderer;
 import com.c21genera.shared.domain.ConflictException;
 import com.c21genera.shared.storage.FileStorage;

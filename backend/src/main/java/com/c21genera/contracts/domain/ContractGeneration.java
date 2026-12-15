@@ -71,6 +71,17 @@ public class ContractGeneration {
 
   private String signedPackageKey;
 
+  /** Se generó como borrador (marcado "no listo para firma" en cada página), aunque ya esté sin efecto. */
+  @Column(nullable = false)
+  private boolean draft;
+
+  /** Control de Cambios #60: cuándo se envió a firma, ya con los dos vistos buenos. null = en revisión. */
+  private Instant releasedAt;
+
+  /** Se envió a firma antes de que existieran los vistos buenos: no cuenta como aprobado. */
+  @Column(nullable = false)
+  private boolean legacyRelease;
+
   protected ContractGeneration() {}
 
   public ContractGeneration(
@@ -96,6 +107,7 @@ public class ContractGeneration {
     this.generatedBy = generatedBy;
     this.sha256 = sha256;
     this.documentSha256 = documentSha256;
+    this.draft = draft;
     this.status = draft ? ContractGenerationStatus.DRAFT_INCOMPLETE : ContractGenerationStatus.GENERATED;
     this.missingItems = missingItems == null || missingItems.isEmpty() ? null : String.join("\n", missingItems);
     this.variantSummary = variantSummary;
@@ -121,6 +133,27 @@ public class ContractGeneration {
     if (!isAwaitingSignatures()) {
       throw new ConflictException("CONTRACT_ALREADY_SIGNED", "Este contrato ya está firmado por todas las partes.");
     }
+  }
+
+  /** Sale a firma (solo después de los dos vistos buenos, ver ContractApprovalService). */
+  public void release(Instant when) {
+    ensureSignable();
+    if (releasedAt != null) {
+      throw new ConflictException("CONTRACT_ALREADY_SENT", "Esta versión del contrato ya se envió a firma.");
+    }
+    this.releasedAt = when;
+  }
+
+  public boolean isDraft() {
+    return draft;
+  }
+
+  public Instant getReleasedAt() {
+    return releasedAt;
+  }
+
+  public boolean isLegacyRelease() {
+    return legacyRelease;
   }
 
   public void markPartiallySigned() {

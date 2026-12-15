@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.c21genera.feasibility.domain.PresentationData;
 import com.c21genera.feasibility.domain.PresentationData.ComparableListing;
 import com.c21genera.feasibility.infrastructure.FeasibilityPptxRenderer.Distance;
-import com.c21genera.feasibility.infrastructure.OpenAiBackgroundClient.Citation;
+import com.c21genera.shared.ai.OpenAiBackgroundClient.Citation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.awt.GradientPaint;

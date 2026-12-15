@@ -10,6 +10,18 @@ public final class ContractEvents {
   /** draft=true: borrador INCOMPLETO, bloqueado para firma. */
   public record ContractGenerated(UUID expedienteId, UUID contractId, int versionNumber, boolean draft, Actor actor) {}
 
+  /** Control de Cambios #60: con los dos vistos buenos, se crearon las ligas de firma de esta versión. */
+  public record ContractSentToSignature(UUID expedienteId, UUID contractId, int versionNumber, Actor actor) {}
+
+  /**
+   * Un paso de los vistos buenos. kind: "documentos" o "contrato"; action: REQUESTED, APPROVED,
+   * RETURNED o INVALIDATED; contractVersion: null en el de documentos.
+   */
+  public record ContractApprovalRecorded(UUID expedienteId, String kind, String action, Integer contractVersion, String note, Actor actor) {}
+
+  /** El administrador cambió quién da un visto bueno. */
+  public record ContractApproverAssigned(String kind, UUID userId, String userName, Actor actor) {}
+
   /** La versión dejó de ser válida (se corrigieron datos o se generó una versión nueva); sus firmas pendientes se anulan. */
   public record ContractSuperseded(UUID expedienteId, UUID contractId, int versionNumber, String reason, Actor actor) {}
 

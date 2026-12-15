@@ -473,7 +473,7 @@ export interface DownloadResponse {
 
 export interface ViewerResponse {
   pageCount: number;
-  /** Solo quien tiene permiso de descarga ve los botones de descargar e imprimir. */
+  /** Solo el administrador descarga el original; imprimir con marca de agua lo puede cualquiera que lo consulte (CC#55). */
   canDownload: boolean;
 }
 
@@ -577,6 +577,11 @@ export interface ContractGenerationResponse {
   supersededAt: string | null;
   supersededReason: string | null;
   signatures: ContractSignatureResponse[];
+  draft?: boolean;
+  /** CC#60: cuándo se envió a firma; sin valor = en revisión. */
+  releasedAt?: string | null;
+  /** Por qué no se puede descargar ni enviar a firma (qué visto bueno falta); sin valor = se puede. */
+  blockedReason?: string | null;
 }
 
 export interface SigningLinkResponse {
