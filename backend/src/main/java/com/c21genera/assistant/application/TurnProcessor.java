@@ -120,9 +120,14 @@ class TurnProcessor {
       c.processed(c.getLastSeq());
       return null;
     }
+    List<ConversationMessage> recent = new ArrayList<>(messages.findRecent(id, PageRequest.of(0, 40)));
+    if (recent.stream().noneMatch(m -> m.getRole() == ConversationMessage.Role.CLIENT && m.getSeq() > c.getProcessedSeq())) {
+      // Solo se contesta a mensajes del cliente; lo demás (bot, equipo, avisos) no abre turno.
+      c.skipPending();
+      return null;
+    }
     c.lease(owner, now.plus(LEASE));
 
-    List<ConversationMessage> recent = new ArrayList<>(messages.findRecent(id, PageRequest.of(0, 40)));
     Collections.reverse(recent);
     List<HistoryMessage> history =
         recent.stream()
@@ -179,7 +184,9 @@ class TurnProcessor {
       queueReply(c, out.reply(), now);
     }
     turns.save(new ConversationTurn(id, c.getProcessedSeq() + 1, toSeq, "COMPLETED", out.model(), out.inputTokens(), out.outputTokens(), trace, null, durationMs, now));
-    c.processed(toSeq);
+    // La respuesta recién encolada también consume número: sin marcarla como atendida, la
+    // conversación seguiría pendiente y el bot se contestaría a sí mismo una y otra vez.
+    c.processed(c.getLastSeq());
     c.releaseLease();
   }
 
