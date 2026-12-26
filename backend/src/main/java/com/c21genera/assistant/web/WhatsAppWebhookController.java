@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -70,6 +71,13 @@ public class WhatsAppWebhookController {
         for (JsonNode contact : value.path("contacts")) {
           names.put(contact.path("wa_id").asText(), contact.path("profile").path("name").asText(null));
         }
+        for (JsonNode status : value.path("statuses")) {
+          // Meta puede aceptar el envío y avisar después que no lo entregó.
+          if ("failed".equals(status.path("status").asText())) {
+            JsonNode error = status.path("errors").path(0);
+            log.warn("WhatsApp: Meta no entregó un mensaje ({}: {})", error.path("code").asInt(), error.path("title").asText());
+          }
+        }
         for (JsonNode message : value.path("messages")) {
           String from = message.path("from").asText(null);
           String text = textOf(message);
@@ -77,7 +85,8 @@ public class WhatsAppWebhookController {
             continue;
           }
           try {
-            inbound.receive(from.replaceAll("\\D", ""), names.get(from), text, message.path("id").asText(null), false);
+            UUID conversationId = inbound.receive(from.replaceAll("\\D", ""), names.get(from), text, message.path("id").asText(null), false);
+            log.info("WhatsApp: mensaje recibido (conversación {})", conversationId == null ? "repetido" : conversationId);
           } catch (RuntimeException e) {
             // Meta reintenta si no respondemos 200; el id del mensaje evita duplicarlo al reintentar.
             log.warn("No se pudo guardar un mensaje de WhatsApp ({})", e.getClass().getSimpleName());

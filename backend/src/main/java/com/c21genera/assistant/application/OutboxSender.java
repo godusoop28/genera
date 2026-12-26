@@ -8,6 +8,8 @@ import com.c21genera.assistant.infrastructure.WhatsAppCloudClient;
 import com.c21genera.assistant.infrastructure.WhatsAppCloudClient.SendResult;
 import java.time.Clock;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class OutboxSender {
 
+  private static final Logger log = LoggerFactory.getLogger(OutboxSender.class);
   private static final int MAX_ATTEMPTS = 3;
 
   private final MessageRepository messages;
@@ -48,6 +51,11 @@ class OutboxSender {
       }
       tx.executeWithoutResult(s -> messages.findById(m.getId()).ifPresent(ConversationMessage::sending));
       SendResult result = whatsApp.sendText(c.getWaId(), m.getText());
+      if (result.ok()) {
+        log.info("WhatsApp: respuesta aceptada por Meta (conversación {})", c.getId());
+      } else {
+        log.warn("WhatsApp: respuesta no enviada (conversación {}): {}", c.getId(), result.error());
+      }
       tx.executeWithoutResult(
           s ->
               messages
