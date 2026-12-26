@@ -18,6 +18,7 @@ import com.c21genera.assistant.infrastructure.AssistantProperties;
 import com.c21genera.assistant.infrastructure.OpenAiResponsesClient;
 import com.c21genera.assistant.infrastructure.OpenAiResponsesClient.AiCallException;
 import com.c21genera.leads.LeadIntake;
+import com.c21genera.online21.PropertyCatalog.CatalogProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
@@ -150,19 +151,38 @@ class AssistantAgent {
       if (reply.length() > 1500) {
         reply = reply.substring(0, 1500);
       }
+      String closing = finalOut.path("closing").asText("").trim();
+      if (closing.length() > 400) {
+        closing = closing.substring(0, 400);
+      }
+      List<CatalogProperty> shown = new ArrayList<>();
+      List<String> notConsulted = new ArrayList<>();
+      for (JsonNode ref : finalOut.path("show_properties")) {
+        String id = ref.asText().replaceAll("--.*", "").trim();
+        CatalogProperty p = s.known.get(id);
+        if (p == null) {
+          notConsulted.add(id);
+        } else if (shown.size() < AssistantContract.MAX_CARDS && !shown.contains(p)) {
+          shown.add(p);
+        }
+      }
+      String said = reply + "\n" + closing;
 
       // --- Controles de verdad del backend ---
-      List<String> unverified = unverifiedRefs(reply, s);
-      boolean falseClaim = AssistantPolicy.claimsAssignment(reply) && !assignmentConfirmed(s) && !s.humanRequested;
-      boolean internal = AssistantPolicy.mentionsInternalProcess(reply);
-      boolean pendingPromise = isPending(s) && AssistantPolicy.promisesAvailability(reply);
+      List<String> unverified = unverifiedRefs(said, s);
+      boolean falseClaim = AssistantPolicy.claimsAssignment(said) && !assignmentConfirmed(s) && !s.humanRequested;
+      boolean internal = AssistantPolicy.mentionsInternalProcess(said);
+      boolean pendingPromise = isPending(s) && AssistantPolicy.promisesAvailability(said);
       internal = internal || pendingPromise;
-      if ((!unverified.isEmpty() || falseClaim || internal) && corrections < AssistantContract.MAX_CORRECTIONS) {
+      if ((!unverified.isEmpty() || !notConsulted.isEmpty() || falseClaim || internal) && corrections < AssistantContract.MAX_CORRECTIONS) {
         corrections++;
         response.path("output").forEach(items::add);
         List<String> fixes = new ArrayList<>(List.of("Corrige tu respuesta antes de enviarla:"));
         if (!unverified.isEmpty()) {
           fixes.add("- Mencionas " + String.join(", ", unverified) + " sin haberlo verificado con una herramienta. Verifícalo o no lo menciones.");
+        }
+        if (!notConsulted.isEmpty()) {
+          fixes.add("- Para mostrar la ficha de " + String.join(", ", notConsulted) + " consúltala antes con get_property en este turno, o quítala de show_properties.");
         }
         if (falseClaim) {
           fixes.add("- Afirmas una asignación o aviso que el sistema NO confirmó. No lo afirmes; usa la herramienta o di lo que realmente ocurrió.");
@@ -183,6 +203,7 @@ class AssistantAgent {
       }
       if (internal) {
         reply = AssistantPolicy.stripInternalProcess(reply);
+        closing = AssistantPolicy.stripInternalProcess(closing);
       }
 
       Map<String, Fact> facts = AssistantPolicy.mergeFacts(in.facts(), factsOf(finalOut.path("facts")));
@@ -190,7 +211,9 @@ class AssistantAgent {
       for (JsonNode ref : finalOut.path("property_refs")) {
         String id = ref.asText().replaceAll("--.*", "").trim();
         String title = s.verified.get(id);
-        if (title != null && props.stream().noneMatch(p -> p.ref().equals(id))) {
+        if (title != null) {
+          // La última por la que pregunta queda al final: es la que se canaliza si deja de responder.
+          props.removeIf(p -> p.ref().equals(id));
           props.add(new StoredProperty(id, title));
         }
       }
@@ -203,6 +226,8 @@ class AssistantAgent {
       }
       return new TurnOutput(
           reply,
+          PropertyCard.of(shown),
+          closing,
           Intent.parse(finalOut.path("primary_intent").asText()),
           secondary,
           facts,

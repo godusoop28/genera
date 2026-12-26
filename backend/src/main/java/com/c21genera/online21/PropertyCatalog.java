@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * API pública del módulo online21: consulta de solo lectura del inventario
@@ -20,7 +22,12 @@ public interface PropertyCatalog {
   boolean available();
 
   /** Busca por texto libre (colonia, municipio, tipo, clave) entre las propiedades en promoción. */
-  SearchResult search(String query, Operation operation, int limit);
+  default SearchResult search(String query, Operation operation, int limit) {
+    return search(Criteria.text(query, operation), limit);
+  }
+
+  /** Las más parecidas a lo que pide el cliente, aunque no cumplan todo (nunca de otra operación). */
+  SearchResult search(Criteria criteria, int limit);
 
   /** Busca una propiedad por id, clave pública ("634294--649") o clave interna ("GN 14"). */
   Lookup find(String reference);
@@ -33,6 +40,26 @@ public interface PropertyCatalog {
 
   /** Extrae referencias de propiedad mencionadas en un texto (ids de 6+ dígitos, claves con "--"). */
   List<String> referencesIn(String text);
+
+  /** Todo es opcional salvo operation; exclude son números que ya se le mostraron. */
+  record Criteria(
+      String query,
+      Operation operation,
+      String type,
+      String location,
+      BigDecimal minPrice,
+      BigDecimal maxPrice,
+      Integer bedrooms,
+      Set<Long> exclude) {
+
+    public static Criteria text(String query, Operation operation) {
+      return new Criteria(query, operation, null, null, null, null, null, Set.of());
+    }
+
+    public boolean structured() {
+      return type != null || location != null || minPrice != null || maxPrice != null || bedrooms != null;
+    }
+  }
 
   enum Operation {
     SALE,
@@ -89,7 +116,18 @@ public interface PropertyCatalog {
       String description,
       Long advisorOnline21Id,
       String publicUrl,
-      Instant updatedAt) {
+      Instant updatedAt,
+      String photoUrl,
+      /** Usuario de Genera a cargo, cuando la propiedad está registrada aquí. */
+      UUID advisorUserId) {
+
+    public CatalogProperty(
+        long id, String key, String internalKey, String title, String operation, String subtype, BigDecimal price, String currency, String street, String neighborhood,
+        String municipality, String state, Integer bedrooms, BigDecimal bathrooms, Integer parking, BigDecimal landM2, BigDecimal builtM2, String description,
+        Long advisorOnline21Id, String publicUrl, Instant updatedAt) {
+      this(id, key, internalKey, title, operation, subtype, price, currency, street, neighborhood, municipality, state, bedrooms, bathrooms, parking, landM2, builtM2, description,
+          advisorOnline21Id, publicUrl, updatedAt, null, null);
+    }
 
     /** Texto corto para el asesor y para guardar en el lead. */
     public String shortTitle() {

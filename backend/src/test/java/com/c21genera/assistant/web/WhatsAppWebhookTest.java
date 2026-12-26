@@ -46,8 +46,8 @@ class WhatsAppWebhookTest {
   }
 
   private WhatsAppCloudClient newClient(WhatsAppProperties props) throws Exception {
-    var ctor = WhatsAppCloudClient.class.getDeclaredConstructor(WhatsAppProperties.class, ObjectMapper.class);
+    var ctor = WhatsAppCloudClient.class.getDeclaredConstructors()[0];
     ctor.setAccessible(true);
-    return ctor.newInstance(props, mapper);
+    return (WhatsAppCloudClient) ctor.newInstance(props, mapper, null);
   }
 }

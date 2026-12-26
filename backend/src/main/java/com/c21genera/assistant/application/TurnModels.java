@@ -44,8 +44,11 @@ final class TurnModels {
   /** Canalización que ocurrió en el turno (se aplica a la conversación al guardar). */
   record HandoffOutcome(HandoffState state, UUID leadId) {}
 
+  /** reply va primero, luego las fichas (cards) y al final closing. */
   record TurnOutput(
       String reply,
+      List<PropertyCard> cards,
+      String closing,
       Intent primaryIntent,
       List<Intent> secondaryIntents,
       Map<String, Fact> facts,

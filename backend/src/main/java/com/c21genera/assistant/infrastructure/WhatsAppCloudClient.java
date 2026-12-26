@@ -9,11 +9,18 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -25,6 +32,8 @@ import org.springframework.web.client.RestClientResponseException;
 @Component
 public class WhatsAppCloudClient {
 
+  private static final Logger log = LoggerFactory.getLogger(WhatsAppCloudClient.class);
+
   /** Resultado de un envío. uncertain = no se sabe si llegó (tiempo de espera): no se reenvía solo. */
   public record SendResult(boolean ok, String messageId, String error, boolean retryable, boolean uncertain) {}
 
@@ -34,8 +43,10 @@ public class WhatsAppCloudClient {
   private final WhatsAppProperties properties;
   private final ObjectMapper objectMapper;
   private final RestClient restClient;
+  private final PropertyPhotoLoader photos;
 
-  WhatsAppCloudClient(WhatsAppProperties properties, ObjectMapper objectMapper) {
+  WhatsAppCloudClient(WhatsAppProperties properties, ObjectMapper objectMapper, PropertyPhotoLoader photos) {
+    this.photos = photos;
     this.properties = properties;
     this.objectMapper = objectMapper;
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
@@ -52,11 +63,54 @@ public class WhatsAppCloudClient {
   }
 
   public SendResult sendText(String to, String text) {
-    SendResult result = sendTextTo(to, text);
+    return sendWithFallback(to, number -> sendTextTo(number, text));
+  }
+
+  /** Foto con texto al pie. Si la foto no se puede preparar o subir, se manda solo el texto (con su liga). */
+  public SendResult sendPhoto(String to, String caption, String photoUrl) {
+    String mediaId = canSend() ? uploadPhoto(photoUrl) : null;
+    if (mediaId == null) {
+      return sendText(to, caption);
+    }
+    String text = caption.length() > 1024 ? caption.substring(0, 1024) : caption;
+    return sendWithFallback(to, number -> send(Map.of("messaging_product", "whatsapp", "to", number, "type", "image", "image", Map.of("id", mediaId, "caption", text))));
+  }
+
+  private String uploadPhoto(String url) {
+    byte[] jpeg = photos.jpeg(url);
+    if (jpeg == null) {
+      return null;
+    }
+    try {
+      HttpHeaders fileHeaders = new HttpHeaders();
+      fileHeaders.setContentType(MediaType.IMAGE_JPEG);
+      ByteArrayResource file =
+          new ByteArrayResource(jpeg) {
+            @Override
+            public String getFilename() {
+              return "propiedad.jpg";
+            }
+          };
+      LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+      form.add("messaging_product", "whatsapp");
+      form.add("type", "image/jpeg");
+      form.add("file", new HttpEntity<>(file, fileHeaders));
+      String raw = restClient.post().uri("/{phone}/media", properties.phoneNumberId()).contentType(MediaType.MULTIPART_FORM_DATA).body(form).retrieve().body(String.class);
+      return objectMapper.readTree(raw).path("id").asText(null);
+    } catch (RestClientResponseException e) {
+      log.warn("WhatsApp: no se pudo subir una foto ({}: {})", e.getStatusCode().value(), errorMessage(e.getResponseBodyAsString()));
+    } catch (java.io.IOException | RuntimeException e) {
+      log.warn("WhatsApp: no se pudo subir una foto ({})", e.getClass().getSimpleName());
+    }
+    return null;
+  }
+
+  private SendResult sendWithFallback(String to, Function<String, SendResult> attempt) {
+    SendResult result = attempt.apply(to);
     String alternative = withoutMobileOne(to);
     // Meta entrega los celulares de México como 521…, pero la lista de destinatarios del número
     // de prueba puede guardarlos como 52…. El rechazo es definitivo: no se envió nada todavía.
-    return alternative != null && !result.ok() && result.error() != null && result.error().contains(NOT_IN_ALLOWED_LIST) ? sendTextTo(alternative, text) : result;
+    return alternative != null && !result.ok() && result.error() != null && result.error().contains(NOT_IN_ALLOWED_LIST) ? attempt.apply(alternative) : result;
   }
 
   private SendResult sendTextTo(String to, String text) {

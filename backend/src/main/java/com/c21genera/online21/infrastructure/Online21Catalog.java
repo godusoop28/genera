@@ -121,7 +121,7 @@ class Online21Catalog implements PropertyCatalog {
     return new CatalogProperty(
         id, p.key(), p.internalKey(), Online21PropertyMapper.truncate(p.title(), 160), p.operation(), Online21PropertyMapper.subtypeLabel(p.subtype()), p.price(), p.currency(),
         p.street(), p.neighborhood(), p.municipality(), p.state(), p.bedrooms(), p.bathrooms(), p.parking(), p.landM2(), p.builtM2(),
-        Online21PropertyMapper.truncate(p.description(), 1200), p.advisorOnline21Id(), url, p.updatedAt());
+        Online21PropertyMapper.truncate(p.description(), 1200), p.advisorOnline21Id(), url, p.updatedAt(), p.photoUrl(), p.advisorUserId());
   }
 
   /** Todas las de 21Online más las que solo están en Genera, sin repetir. */
@@ -153,16 +153,16 @@ class Online21Catalog implements PropertyCatalog {
         p.builtM2() != null ? p.builtM2() : g.builtM2(),
         p.description() != null ? p.description() : g.description(),
         p.advisorOnline21Id() != null ? p.advisorOnline21Id() : g.advisorOnline21Id(),
-        p.publicUrl(), p.updatedAt());
+        p.publicUrl(), p.updatedAt(), p.photoUrl() != null ? p.photoUrl() : g.photoUrl(), g.advisorUserId());
   }
 
   @Override
-  public SearchResult search(String query, Operation operation, int limit) {
+  public SearchResult search(Criteria criteria, int limit) {
     List<CatalogProperty> current = currentIndex();
     if (current.isEmpty()) {
       return new SearchResult(Status.UNAVAILABLE, 0, List.of());
     }
-    List<CatalogProperty> found = CatalogSearch.search(current, query, operation, Math.min(limit, 10));
+    List<CatalogProperty> found = CatalogSearch.search(current, criteria, Math.min(limit, 10));
     return new SearchResult(found.isEmpty() ? Status.NOT_FOUND : Status.OK, current.size(), found);
   }
 

@@ -681,6 +681,7 @@ export interface ConversationMessage {
   id: string;
   role: "CLIENT" | "BOT" | "TEAM" | "SYSTEM";
   text: string;
+  photoUrl?: string | null;
   status: string;
   error: string | null;
   createdAt: string;

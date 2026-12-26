@@ -314,6 +314,10 @@ function ChatPane({ detail, onBack, onUpdate }: { detail: ConversationDetail; on
                   {m.role === "BOT" ? <Bot className="h-3 w-3" aria-hidden /> : m.role === "TEAM" ? <UserRound className="h-3 w-3" aria-hidden /> : null}
                   {m.role === "CLIENT" ? "Cliente" : m.role === "BOT" ? "Asistente" : "Equipo"} · {formatTime(m.createdAt)}
                 </span>
+                {m.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- foto de 21Online, dominio externo
+                  <img src={m.photoUrl} alt="Foto de la propiedad" loading="lazy" className="mb-2 mt-1 max-h-56 w-full rounded-lg object-cover" />
+                ) : null}
                 <span className="whitespace-pre-wrap break-words">{m.text}</span>
                 {m.status === "FAILED" ? <span className="mt-1 block text-[0.7rem] text-danger-text">No se envió: {m.error}</span> : null}
               </div>

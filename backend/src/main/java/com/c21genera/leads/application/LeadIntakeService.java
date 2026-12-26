@@ -65,6 +65,10 @@ class LeadIntakeService implements LeadIntake {
     Map<UUID, String> names = new HashMap<>();
     if (!req.dryRun() && req.requestKey() != null) {
       Optional<Lead> same = leads.findByRequestKey(req.requestKey());
+      if (same.isPresent() && req.property() != null && !Long.valueOf(req.property().online21Id()).equals(same.get().getPropertyOnline21Id())) {
+        // Ya estaba canalizado en esta conversación y ahora eligió una propiedad: el lead la refleja.
+        return continuity(same.get(), req, names);
+      }
       if (same.isPresent()) {
         return resultOf(same.get(), names, false);
       }
@@ -76,7 +80,7 @@ class LeadIntakeService implements LeadIntake {
     }
 
     Long ownerOnline21 = req.property() != null ? req.property().advisorOnline21Id() : null;
-    Decision decision = assignment.decideNew(ownerOnline21, req.dryRun());
+    Decision decision = assignment.decideNew(ownerOnline21, req.property() != null ? req.property().advisorUserId() : null, req.dryRun());
     if (req.dryRun()) {
       // Simulador: no guarda el lead, no mueve la ronda ni manda avisos.
       return new HandoffResult(statusOf(decision.status()), null, staff.nameOf(decision.advisorId(), names), decision.reason(), decision.nextShiftAt(), false);
@@ -85,7 +89,7 @@ class LeadIntakeService implements LeadIntake {
     Lead draft = new Lead(req.name(), req.phone(), req.source(), req.sourceDetail(), req.interest(), clock.instant());
     if (req.property() != null) {
       draft.attachProperty(req.property().online21Id(), req.property().key(), req.property().title());
-      draft.propertyOwner(null, ownerOnline21);
+      draft.propertyOwner(req.property().advisorUserId(), ownerOnline21);
     }
     draft.describe(req.summary(), req.budget());
     draft.linkConversation(req.conversationId(), req.requestKey());
@@ -99,18 +103,19 @@ class LeadIntakeService implements LeadIntake {
 
   private HandoffResult continuity(Lead lead, HandoffRequest req, Map<UUID, String> names) {
     UUID responsible = lead.getAdvisorUserId();
-    UUID propertyOwner =
-        req.property() != null && req.property().advisorOnline21Id() != null
-            ? profiles.findByOnline21UserId(req.property().advisorOnline21Id()).map(AdvisorProfile::getUserId).orElse(null)
-            : null;
+    UUID propertyOwner = req.property() == null ? null : ownerOf(req.property());
     boolean conflict = propertyOwner != null && responsible != null && !propertyOwner.equals(responsible);
     if (req.dryRun()) {
       HandoffStatus status = lead.getAssignmentStatus().isPending() ? statusOf(lead.getAssignmentStatus()) : HandoffStatus.EXISTING;
       return new HandoffResult(status, lead.getId(), staff.nameOf(responsible, names), AssignmentMethod.CONTINUITY, lead.getNextShiftAt(), conflict);
     }
     String property = req.property() != null ? " Pregunta por " + req.property().title() + "." : "";
+    boolean changed = req.property() != null && !Long.valueOf(req.property().online21Id()).equals(lead.getPropertyOnline21Id());
+    if (changed && lead.getPropertyTitle() != null) {
+      property += " Antes le interesaba " + lead.getPropertyTitle() + ".";
+    }
     recorder.activity(lead, LeadActivity.Kind.FOLLOW_UP, "Volvió a escribir por " + channel(req.source()) + "." + property + (req.summary() != null ? " " + req.summary() : ""), null, null);
-    if (lead.getPropertyOnline21Id() == null && req.property() != null) {
+    if (changed) {
       lead.attachProperty(req.property().online21Id(), req.property().key(), req.property().title());
       lead.propertyOwner(propertyOwner, req.property().advisorOnline21Id());
     }
@@ -130,6 +135,12 @@ class LeadIntakeService implements LeadIntake {
     }
     HandoffStatus status = lead.getAssignmentStatus().isPending() ? statusOf(lead.getAssignmentStatus()) : HandoffStatus.EXISTING;
     return new HandoffResult(status, lead.getId(), staff.nameOf(responsible, names), AssignmentMethod.CONTINUITY, lead.getNextShiftAt(), conflict);
+  }
+
+  private UUID ownerOf(PropertyRef property) {
+    UUID linked =
+        property.advisorOnline21Id() == null ? null : profiles.findByOnline21UserId(property.advisorOnline21Id()).map(AdvisorProfile::getUserId).orElse(null);
+    return linked != null ? linked : property.advisorUserId();
   }
 
   @Override

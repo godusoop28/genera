@@ -38,7 +38,12 @@ public interface LeadIntake {
       boolean dryRun) {}
 
   /** Propiedad de 21Online identificada con certeza (nunca una "parecida"). */
-  record PropertyRef(long online21Id, String key, String title, Long advisorOnline21Id) {}
+  record PropertyRef(long online21Id, String key, String title, Long advisorOnline21Id, UUID advisorUserId) {
+
+    public PropertyRef(long online21Id, String key, String title, Long advisorOnline21Id) {
+      this(online21Id, key, title, advisorOnline21Id, null);
+    }
+  }
 
   enum HandoffStatus {
     /** Lead nuevo asignado a un asesor disponible. */

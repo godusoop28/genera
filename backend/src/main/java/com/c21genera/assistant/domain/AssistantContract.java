@@ -15,8 +15,10 @@ public final class AssistantContract {
 
   private AssistantContract() {}
 
-  public static final int MAX_ROUNDS = 4;
-  public static final int MAX_TOOL_CALLS = 6;
+  public static final int MAX_ROUNDS = 6;
+  /** Fichas con foto por respuesta. */
+  public static final int MAX_CARDS = 3;
+  public static final int MAX_TOOL_CALLS = 8;
   public static final int MAX_CORRECTIONS = 1;
   public static final int HISTORY_MESSAGES = 40;
   public static final int MAX_OUTPUT_TOKENS = 2500;
@@ -37,6 +39,10 @@ public final class AssistantContract {
     return description == null ? Map.of("type", "string") : Map.of("type", "string", "description", description);
   }
 
+  private static Map<String, Object> nullable(String type, String description) {
+    return Map.of("type", List.of(type, "null"), "description", description);
+  }
+
   private static Map<String, Object> tool(String name, String description, Map<String, Object> parameters) {
     Map<String, Object> t = new LinkedHashMap<>();
     t.put("type", "function");
@@ -51,12 +57,18 @@ public final class AssistantContract {
       List.of(
           tool(
               "search_properties",
-              "Busca en el inventario completo en promoción de CENTURY 21 Genera (sistema Genera y 21Online) por texto: número de propiedad, clave, colonia, municipio, tipo, presupuesto o un enlace que mandó el cliente. Devuelve hasta 10 candidatas: no afirmes cuál vio el cliente sin que lo confirme.",
+              "Busca en el inventario completo en promoción de CENTURY 21 Genera (sistema Genera y 21Online) y devuelve hasta 10 ordenadas por parecido con lo que pide el cliente, aunque no cumplan todo. Llena cada criterio que conozcas. Sirve también para encontrar una por número, clave o enlace (en query). No afirmes cuál vio el cliente sin que lo confirme.",
               obj(
                   Map.of(
-                      "query", str("Lo que describe el cliente: número, clave, colonia, zona, tipo, características, presupuesto o el enlace completo."),
-                      "operation", Map.of("type", "string", "enum", List.of("sale", "rental", "any"))),
-                  List.of("query", "operation"))),
+                      "query", nullable("string", "Número, clave, enlace completo o características que no caben en los demás campos (alberca, jardín, una planta, amueblada). null si no hay."),
+                      "operation", Map.of("type", "string", "enum", List.of("sale", "rental", "any")),
+                      "property_type", nullable("string", "Tipo en singular: casa, departamento, terreno, local, oficina, bodega… null si no lo dijo."),
+                      "location", nullable("string", "Colonia, fraccionamiento o municipio, uno solo por búsqueda. null si no lo dijo."),
+                      "min_price", nullable("number", "Precio mínimo en pesos, o null."),
+                      "max_price", nullable("number", "Presupuesto máximo en pesos (2 millones = 2000000), o null."),
+                      "bedrooms", nullable("integer", "Recámaras que busca, o null."),
+                      "exclude", Map.of("type", "array", "items", Map.of("type", "string"), "description", "Números de propiedad que ya le mostraste y no quiere volver a ver; vacío si no hay.")),
+                  List.of("query", "operation", "property_type", "location", "min_price", "max_price", "bedrooms", "exclude"))),
           tool(
               "get_property",
               "Consulta el detalle vigente de una propiedad (Genera y 21Online) por su número (p. ej. 634294) o clave interna (p. ej. GN 14). Obligatorio antes de afirmar precio, disponibilidad o características.",
@@ -102,6 +114,13 @@ public final class AssistantContract {
   static {
     Map<String, Object> props = new LinkedHashMap<>();
     props.put("reply", str("Mensaje para el cliente por WhatsApp. Vacío solo si no corresponde responder."));
+    props.put(
+        "show_properties",
+        Map.of(
+            "type", "array",
+            "items", Map.of("type", "string"),
+            "description", "Números de propiedad (hasta 3) que el sistema enviará después de reply, cada una con foto, precio, datos y liga. Solo las que devolvió una herramienta en este turno. Vacío si no toca mostrar."));
+    props.put("closing", str("Mensaje corto que va DESPUÉS de las fichas, normalmente la pregunta para avanzar. Vacío si show_properties está vacío."));
     props.put("primary_intent", Map.of("type", "string", "enum", INTENTS));
     props.put("secondary_intents", Map.of("type", "array", "items", Map.of("type", "string", "enum", INTENTS)));
     props.put("facts", factsSchema());
@@ -115,6 +134,6 @@ public final class AssistantContract {
     props.put("asked_clarification", Map.of("type", "boolean"));
     props.put("made_progress", Map.of("type", "boolean"));
     OUTPUT_SCHEMA =
-        obj(props, List.of("reply", "primary_intent", "secondary_intents", "facts", "property_refs", "summary", "asked_clarification", "made_progress"));
+        obj(props, List.of("reply", "show_properties", "closing", "primary_intent", "secondary_intents", "facts", "property_refs", "summary", "asked_clarification", "made_progress"));
   }
 }

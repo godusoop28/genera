@@ -1,6 +1,7 @@
 package com.c21genera.online21.infrastructure;
 
 import com.c21genera.online21.PropertyCatalog.CatalogProperty;
+import com.c21genera.online21.PropertyCatalog.Criteria;
 import com.c21genera.online21.PropertyCatalog.Operation;
 import java.math.BigDecimal;
 import java.text.Normalizer;
@@ -39,10 +40,22 @@ final class CatalogSearch {
 
   private CatalogSearch() {}
 
+  /** Con criterios se completan hasta estas opciones con las más cercanas, aunque no cumplan todo. */
+  private static final int CLOSEST = 3;
+
   static List<CatalogProperty> search(List<CatalogProperty> index, String query, Operation operation, int limit) {
+    return search(index, Criteria.text(query, operation), limit);
+  }
+
+  static List<CatalogProperty> search(List<CatalogProperty> index, Criteria c, int limit) {
+    Operation operation = c.operation();
     List<CatalogProperty> pool =
-        index.stream().filter(p -> operation == Operation.ANY || (operation == Operation.RENT) == "renta".equalsIgnoreCase(p.operation())).toList();
-    if (query == null || query.isBlank() || pool.isEmpty()) {
+        index.stream()
+            .filter(p -> operation == Operation.ANY || (operation == Operation.RENT) == "renta".equalsIgnoreCase(p.operation()))
+            .filter(p -> !c.exclude().contains(p.id()))
+            .toList();
+    String query = c.query() == null ? "" : c.query();
+    if ((query.isBlank() && !c.structured()) || pool.isEmpty()) {
       return List.of();
     }
 
@@ -55,9 +68,9 @@ final class CatalogSearch {
       }
     }
 
-    BigDecimal budget = budgetOf(query);
+    BigDecimal budget = c.maxPrice() != null ? null : budgetOf(query);
     List<String> tokens = tokens(query);
-    if (tokens.isEmpty() && budget == null) {
+    if (tokens.isEmpty() && budget == null && !c.structured()) {
       return List.of();
     }
     Map<String, Integer> df = new HashMap<>();
@@ -100,16 +113,55 @@ final class CatalogSearch {
           score -= 3;
         }
       }
-      if (hits > 0 || (tokens.isEmpty() && budget != null && score > 0)) {
+      if (c.structured()) {
+        scored.add(new Scored(p, score + closeness(p, c)));
+      } else if (hits > 0 || (tokens.isEmpty() && budget != null && score > 0)) {
         scored.add(new Scored(p, score));
       }
     }
-    return scored.stream()
-        .filter(s -> s.score() > 0)
-        .sorted(Comparator.comparingDouble(Scored::score).reversed())
-        .limit(Math.max(1, limit))
-        .map(Scored::property)
-        .toList();
+    List<Scored> sorted = scored.stream().sorted(Comparator.comparingDouble(Scored::score).reversed()).toList();
+    int wanted = Math.max(1, limit);
+    List<CatalogProperty> out = new ArrayList<>();
+    for (Scored s : sorted) {
+      if (out.size() < wanted && (s.score() > 0 || (c.structured() && out.size() < CLOSEST))) {
+        out.add(s.property());
+      }
+    }
+    return out;
+  }
+
+  /** Qué tanto se parece a lo pedido: zona, tipo, precio y recámaras. */
+  private static double closeness(CatalogProperty p, Criteria c) {
+    double score = 0;
+    List<String> zone = tokens(c.location());
+    if (!zone.isEmpty()) {
+      String place = normalize(join(p.neighborhood(), p.municipality(), p.street()));
+      String text = normalize(join(p.title(), p.description()));
+      double hits = 0;
+      for (String t : zone) {
+        hits += containsWord(place, t) ? 1 : containsWord(text, t) ? 0.4 : 0;
+      }
+      score += hits == 0 ? -2 : 6 * hits / zone.size();
+    }
+    List<String> type = tokens(c.type());
+    if (!type.isEmpty()) {
+      String subtype = normalize(p.subtype());
+      score += type.stream().anyMatch(t -> containsWord(subtype, t)) ? 4 : -4;
+    }
+    if (p.price() != null) {
+      if (c.maxPrice() != null && c.maxPrice().signum() > 0) {
+        double ratio = p.price().doubleValue() / c.maxPrice().doubleValue();
+        score += ratio <= 1 ? 1.5 + ratio : ratio <= 1.15 ? 0.5 : -Math.min(6, 2 + 2 * (ratio - 1));
+      }
+      if (c.minPrice() != null) {
+        score += p.price().compareTo(c.minPrice()) >= 0 ? 1 : -1;
+      }
+    }
+    if (c.bedrooms() != null && p.bedrooms() != null) {
+      int difference = p.bedrooms() - c.bedrooms();
+      score += difference == 0 ? 2 : difference > 0 ? 1 : difference == -1 ? -0.5 : -2;
+    }
+    return score;
   }
 
   /** Ids (6–7 dígitos, con o sin "--oficina") y claves internas ("GN 14") mencionados en el texto. */

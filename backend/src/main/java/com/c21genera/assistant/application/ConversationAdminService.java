@@ -44,7 +44,7 @@ public class ConversationAdminService {
       Instant lastMessageAt,
       long openEscalations) {}
 
-  public record MessageView(UUID id, String role, String text, String status, String error, Instant createdAt) {}
+  public record MessageView(UUID id, String role, String text, String photoUrl, String status, String error, Instant createdAt) {}
 
   public record EscalationView(UUID id, String type, String reason, String status, Instant createdAt) {}
 
@@ -114,7 +114,7 @@ public class ConversationAdminService {
         item(c, esc.stream().filter(e -> "OPEN".equals(e.getStatus())).count()),
         c.getSummary(),
         messages.findByConversationIdOrderBySeqAsc(id).stream()
-            .map(m -> new MessageView(m.getId(), m.getRole().name(), m.getText(), m.getStatus().name(), m.getError(), m.getCreatedAt()))
+            .map(m -> new MessageView(m.getId(), m.getRole().name(), m.getText(), m.getPhotoUrl(), m.getStatus().name(), m.getError(), m.getCreatedAt()))
             .toList(),
         esc.stream().map(e -> new EscalationView(e.getId(), e.getType().name(), e.getReason(), e.getStatus(), e.getCreatedAt())).toList());
   }

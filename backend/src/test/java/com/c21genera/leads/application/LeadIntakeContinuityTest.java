@@ -90,6 +90,17 @@ class LeadIntakeContinuityTest {
   }
 
   @Test
+  void choosingAPropertyLaterInTheSameConversationUpdatesTheLead() {
+    when(leads.findByRequestKey("wa:conv:s1")).thenReturn(Optional.of(existing));
+    service.handoff(request(new PropertyRef(618971L, null, "Casa en Tequesquitengo", null, ana), "wa:conv:s1"));
+    assertThat(existing.getPropertyOnline21Id()).isEqualTo(618971L);
+    assertThat(existing.getPropertyAdvisorUserId()).isEqualTo(ana);
+    service.handoff(request(new PropertyRef(634331L, null, "Casa en Jiutepec", null, ana), "wa:conv:s1"));
+    assertThat(existing.getPropertyTitle()).isEqualTo("Casa en Jiutepec");
+    verify(leads, never()).save(any());
+  }
+
+  @Test
   void retriedEventReturnsTheSameLeadWithoutConsumingTheRound() {
     when(leads.findByRequestKey("wa:conv:s1")).thenReturn(Optional.of(existing));
     HandoffResult r = service.handoff(request(null, "wa:conv:s1"));

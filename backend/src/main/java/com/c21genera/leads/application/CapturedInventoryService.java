@@ -61,6 +61,8 @@ class CapturedInventoryService implements CapturedInventory {
         d.description(),
         advisorOnline21Id,
         null,
-        null);
+        null,
+        p.getPhotoUrls().stream().findFirst().orElse(null),
+        p.getAdvisorUserId());
   }
 }

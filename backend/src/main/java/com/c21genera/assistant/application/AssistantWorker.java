@@ -109,7 +109,7 @@ class AssistantWorker {
       return;
     }
     CatalogProperty property =
-        input.sessionProperties().isEmpty() ? null : catalog.find(input.sessionProperties().get(0).ref()).property().orElse(null);
+        input.sessionProperties().isEmpty() ? null : catalog.find(input.sessionProperties().getLast().ref()).property().orElse(null);
     TurnState state = new TurnState(input);
     Map<String, Object> result = tools.runHandoff(state, input.primaryIntent(), "Dejó de responder al asistente con interés confirmado", property, Trigger.ABANDONMENT);
     if (state.handoff == null) {

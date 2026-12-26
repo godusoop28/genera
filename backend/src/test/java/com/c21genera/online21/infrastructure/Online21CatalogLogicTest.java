@@ -3,11 +3,13 @@ package com.c21genera.online21.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.c21genera.online21.PropertyCatalog.CatalogProperty;
+import com.c21genera.online21.PropertyCatalog.Criteria;
 import com.c21genera.online21.PropertyCatalog.Operation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class Online21CatalogLogicTest {
@@ -81,6 +83,14 @@ class Online21CatalogLogicTest {
     assertThat(CatalogSearch.search(index, "departamento cuernavaca", Operation.RENT, 5)).extracting(CatalogProperty::id).containsExactly(634274L);
     assertThat(CatalogSearch.search(index, "terreno lomas de cortes", Operation.ANY, 5)).extracting(CatalogProperty::id).first().isEqualTo(634390L);
     assertThat(CatalogSearch.search(index, "algo en Monterrey", Operation.ANY, 5)).isEmpty();
+  }
+
+  @Test
+  void offersTheClosestOnesWhenNothingMatchesEverything() {
+    var criteria = new Criteria(null, Operation.SALE, "casa", "Jiutepec", null, new BigDecimal("3000000"), 3, Set.of());
+    assertThat(CatalogSearch.search(index, criteria, 10)).extracting(CatalogProperty::id).hasSize(3).startsWith(634331L).doesNotContain(634274L);
+    var others = new Criteria(null, Operation.SALE, "casa", "Jiutepec", null, new BigDecimal("3000000"), 3, Set.of(634331L));
+    assertThat(CatalogSearch.search(index, others, 10)).extracting(CatalogProperty::id).startsWith(634294L).doesNotContain(634331L);
   }
 
   @Test

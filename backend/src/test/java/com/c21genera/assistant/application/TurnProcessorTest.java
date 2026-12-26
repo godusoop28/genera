@@ -18,6 +18,8 @@ import com.c21genera.assistant.infrastructure.MessageRepository;
 import com.c21genera.assistant.infrastructure.TurnRepository;
 import com.c21genera.assistant.infrastructure.WhatsAppCloudClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.c21genera.online21.PropertyCatalog.CatalogProperty;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,7 +61,7 @@ class TurnProcessorTest {
     WhatsAppCloudClient whatsApp = mock(WhatsAppCloudClient.class);
     when(whatsApp.canSend()).thenReturn(true);
     when(agent.run(any()))
-        .thenReturn(new TurnOutput("Respuesta", Intent.BUY, List.of(), Map.of(), List.of(), "", false, true, null, List.of(), 1, 1, 0, "modelo"));
+        .thenReturn(new TurnOutput("Respuesta", List.of(), "", Intent.BUY, List.of(), Map.of(), List.of(), "", false, true, null, List.of(), 1, 1, 0, "modelo"));
     processor =
         new TurnProcessor(
             conversations, messages, mock(TurnRepository.class), mock(EscalationRepository.class), inbound, agent,
@@ -76,6 +78,29 @@ class TurnProcessorTest {
     verify(agent, times(1)).run(any());
     assertThat(stored).filteredOn(m -> m.getRole() == ConversationMessage.Role.BOT).hasSize(1);
     assertThat(conversation.getProcessAfter()).isNull();
+  }
+
+  @Test
+  void sendsEachOptionWithPhotoBetweenIntroAndQuestion() {
+    CatalogProperty casa =
+        new CatalogProperty(
+            618971, null, null, "Casa en Tequesquitengo", "venta", "Casa", new BigDecimal("1850000"), "MXN", null, "Tequesquitengo", "Jojutla", "Morelos", 3, new BigDecimal("2.0"), null,
+            null, null, null, null, "https://example.test/propiedad/618971", null, "https://example.test/a.webp", null);
+    when(agent.run(any()))
+        .thenReturn(
+            new TurnOutput("Mira estas:", PropertyCard.of(List.of(casa, casa)), "¿Cuál te late?", Intent.BUY, List.of(), Map.of(), List.of(), "", false, true, null, List.of(), 1, 1, 0, "modelo"));
+    client("Busco casa");
+    processor.process(id);
+    processor.process(id);
+
+    List<ConversationMessage> sent = stored.stream().filter(m -> m.getRole() == ConversationMessage.Role.BOT).toList();
+    assertThat(sent).hasSize(4);
+    assertThat(sent.get(0).getText()).isEqualTo("Mira estas:");
+    assertThat(sent.get(1).getPhotoUrl()).isEqualTo("https://example.test/a.webp");
+    assertThat(sent.get(1).getText()).contains("Opción 1", "$1,850,000 MXN", "2 baños", "Núm. 618971").endsWith("https://example.test/propiedad/618971");
+    assertThat(sent.get(2).getText()).contains("Opción 2");
+    assertThat(sent.get(3).getText()).isEqualTo("¿Cuál te late?");
+    verify(agent, times(1)).run(any());
   }
 
   @Test

@@ -50,7 +50,7 @@ class OutboxSender {
         continue;
       }
       tx.executeWithoutResult(s -> messages.findById(m.getId()).ifPresent(ConversationMessage::sending));
-      SendResult result = whatsApp.sendText(c.getWaId(), m.getText());
+      SendResult result = m.getPhotoUrl() == null ? whatsApp.sendText(c.getWaId(), m.getText()) : whatsApp.sendPhoto(c.getWaId(), m.getText(), m.getPhotoUrl());
       if (result.ok()) {
         log.info("WhatsApp: respuesta aceptada por Meta (conversación {})", c.getId());
       } else {

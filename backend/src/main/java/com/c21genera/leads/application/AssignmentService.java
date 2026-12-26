@@ -89,9 +89,17 @@ class AssignmentService {
 
   /** Lead nuevo. */
   Decision decideNew(Long propertyAdvisorOnline21Id, boolean dryRun) {
+    return decideNew(propertyAdvisorOnline21Id, null, dryRun);
+  }
+
+  /** propertyAdvisorUserId: a cargo de la propiedad en Genera; se usa si el de 21Online no está o no tiene usuario vinculado. */
+  Decision decideNew(Long propertyAdvisorOnline21Id, UUID propertyAdvisorUserId, boolean dryRun) {
     Snapshot s = availability.snapshot(dryRun ? null : profiles.lockAll());
     AssignmentSettings settings = settings();
     Owner owner = resolveOwner(s, propertyAdvisorOnline21Id);
+    if (owner.linkedUserId() == null && propertyAdvisorUserId != null) {
+      owner = ownerFromUser(s, propertyAdvisorUserId, propertyAdvisorOnline21Id);
+    }
     return decide(s, settings, owner, dryRun, false);
   }
 

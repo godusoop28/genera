@@ -73,7 +73,9 @@ final class Online21PropertyMapper {
         truncate(text(n, "descripcion"), 1200),
         advisorId(n),
         publicUrl,
-        instant(n, "fechaModificacion"));
+        instant(n, "fechaModificacion"),
+        Online21ListingMapper.photos(n).stream().filter(u -> u.startsWith("http")).findFirst().orElse(null),
+        null);
   }
 
   /** Ficha pública; null para los números que asigna Genera, porque el sitio público no los conoce. */

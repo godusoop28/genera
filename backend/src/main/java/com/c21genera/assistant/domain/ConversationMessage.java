@@ -47,6 +47,9 @@ public class ConversationMessage {
   @Column(nullable = false)
   private String text;
 
+  /** Foto que acompaña al texto (ficha de propiedad); null en los mensajes de solo texto. */
+  private String photoUrl;
+
   private String externalId;
 
   @Enumerated(EnumType.STRING)
@@ -74,6 +77,15 @@ public class ConversationMessage {
     this.externalId = externalId;
     this.status = status;
     this.createdAt = createdAt;
+  }
+
+  public ConversationMessage withPhoto(String url) {
+    this.photoUrl = url;
+    return this;
+  }
+
+  public String getPhotoUrl() {
+    return photoUrl;
   }
 
   public void sending() {

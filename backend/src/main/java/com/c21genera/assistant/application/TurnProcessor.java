@@ -183,6 +183,12 @@ class TurnProcessor {
     if (out.reply() != null && !out.reply().isBlank()) {
       queueReply(c, out.reply(), now);
     }
+    for (PropertyCard card : out.cards()) {
+      queue(c, card.text(), card.photoUrl(), now);
+    }
+    if (!out.cards().isEmpty() && out.closing() != null && !out.closing().isBlank()) {
+      queueReply(c, out.closing(), now);
+    }
     turns.save(new ConversationTurn(id, c.getProcessedSeq() + 1, toSeq, "COMPLETED", out.model(), out.inputTokens(), out.outputTokens(), trace, null, durationMs, now));
     // La respuesta recién encolada también consume número: sin marcarla como atendida, la
     // conversación seguiría pendiente y el bot se contestaría a sí mismo una y otra vez.
@@ -211,8 +217,12 @@ class TurnProcessor {
 
   /** Respuesta en cola; el simulador y un WhatsApp sin configurar la guardan sin enviar. */
   void queueReply(Conversation c, String text, Instant now) {
+    queue(c, text, null, now);
+  }
+
+  private void queue(Conversation c, String text, String photoUrl, Instant now) {
     long seq = c.nextSeq(now);
-    ConversationMessage message = new ConversationMessage(c.getId(), seq, ConversationMessage.Role.BOT, text, null, ConversationMessage.Status.QUEUED, now);
+    ConversationMessage message = new ConversationMessage(c.getId(), seq, ConversationMessage.Role.BOT, text, null, ConversationMessage.Status.QUEUED, now).withPhoto(photoUrl);
     if (c.isTest()) {
       message.notSent("Simulador: no se envía por WhatsApp");
     } else if (!whatsApp.canSend()) {
