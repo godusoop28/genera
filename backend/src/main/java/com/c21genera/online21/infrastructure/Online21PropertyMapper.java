@@ -34,6 +34,9 @@ final class Online21PropertyMapper {
           Map.entry("rancho", "Rancho"),
           Map.entry("edificio", "Edificio"));
 
+  /** Desde aquí los números los asigna Genera (propiedades nuevas, sin número de la plataforma anterior). */
+  static final long FIRST_OWN_ID = 9_000_001;
+
   private Online21PropertyMapper() {}
 
   static CatalogProperty map(JsonNode n, String publicUrlTemplate) {
@@ -48,8 +51,7 @@ final class Online21PropertyMapper {
         headline != null
             ? headline
             : subtype + " en " + (operation != null ? operation : "venta") + (neighborhood != null ? " en " + neighborhood : "");
-    String publicUrl =
-        publicUrlTemplate == null || publicUrlTemplate.isBlank() ? null : publicUrlTemplate.replace("{id}", Long.toString(id));
+    String publicUrl = publicUrl(publicUrlTemplate, id);
     return new CatalogProperty(
         id,
         Online21ListingMapper.publicKey(n),
@@ -72,6 +74,11 @@ final class Online21PropertyMapper {
         advisorId(n),
         publicUrl,
         instant(n, "fechaModificacion"));
+  }
+
+  /** Ficha pública; null para los números que asigna Genera, porque el sitio público no los conoce. */
+  static String publicUrl(String template, long id) {
+    return template == null || template.isBlank() || id >= FIRST_OWN_ID ? null : template.replace("{id}", Long.toString(id));
   }
 
   static String subtypeLabel(String code) {
@@ -141,7 +148,7 @@ final class Online21PropertyMapper {
     }
   }
 
-  private static String truncate(String s, int max) {
+  static String truncate(String s, int max) {
     return s == null || s.length() <= max ? s : s.substring(0, max - 1) + "…";
   }
 }

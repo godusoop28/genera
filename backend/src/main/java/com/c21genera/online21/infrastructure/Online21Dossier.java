@@ -59,8 +59,7 @@ class Online21Dossier implements PropertyDossier {
       return Optional.empty();
     }
     Listing listing = Online21ListingMapper.toListing(n);
-    String template = properties.publicUrlTemplate();
-    String publicUrl = template == null || template.isBlank() ? null : template.replace("{id}", Long.toString(id));
+    String publicUrl = Online21PropertyMapper.publicUrl(properties.publicUrlTemplate(), id);
     return Optional.of(
         new Details(
             listing,

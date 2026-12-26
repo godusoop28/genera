@@ -23,6 +23,8 @@ public interface CrmPropertyRepository extends JpaRepository<CrmProperty, UUID>,
   /** Las que ya están en 21Online (para traer lo que se cambie allá). */
   List<CrmProperty> findByOnline21IdNotNull();
 
+  List<CrmProperty> findByStatus(String status);
+
   /** CC#36: fecha de alta de 21Online sin pasar por la entidad (no compite con ediciones en curso). */
   @Modifying
   @Query("update CrmProperty p set p.listedAt = :listedAt where p.id = :id")

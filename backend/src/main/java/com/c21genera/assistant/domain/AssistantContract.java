@@ -51,7 +51,7 @@ public final class AssistantContract {
       List.of(
           tool(
               "search_properties",
-              "Busca en el inventario en promoción de CENTURY 21 Genera (21Online) por texto: número de propiedad, clave, colonia, municipio, tipo, presupuesto o un enlace que mandó el cliente. Devuelve hasta 5 candidatas: no afirmes cuál vio el cliente sin que lo confirme.",
+              "Busca en el inventario completo en promoción de CENTURY 21 Genera (sistema Genera y 21Online) por texto: número de propiedad, clave, colonia, municipio, tipo, presupuesto o un enlace que mandó el cliente. Devuelve hasta 10 candidatas: no afirmes cuál vio el cliente sin que lo confirme.",
               obj(
                   Map.of(
                       "query", str("Lo que describe el cliente: número, clave, colonia, zona, tipo, características, presupuesto o el enlace completo."),
@@ -59,7 +59,7 @@ public final class AssistantContract {
                   List.of("query", "operation"))),
           tool(
               "get_property",
-              "Consulta el detalle vigente de una propiedad en 21Online por su número (p. ej. 634294) o clave interna (p. ej. GN 14). Obligatorio antes de afirmar precio, disponibilidad o características.",
+              "Consulta el detalle vigente de una propiedad (Genera y 21Online) por su número (p. ej. 634294) o clave interna (p. ej. GN 14). Obligatorio antes de afirmar precio, disponibilidad o características.",
               obj(Map.of("reference", str("Número de propiedad o clave interna")), List.of("reference"))),
           tool("check_assignment", "Indica si este contacto ya tiene un asesor asignado o una canalización registrada.", obj(Map.of(), List.of())),
           tool(

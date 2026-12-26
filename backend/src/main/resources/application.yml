@@ -194,8 +194,8 @@ app:
     api-key: ${ONLINE21_API_KEY:}
     auth-prefix: ${ONLINE21_AUTH_PREFIX:Bearer }
     # Enlace público de la ficha para mandar al cliente, con {id}. Vacío = sin enlace.
-    public-url-template: ${ONLINE21_PUBLIC_URL_TEMPLATE:}
-    refresh-interval: ${ONLINE21_REFRESH_INTERVAL:PT3H}
+    public-url-template: ${ONLINE21_PUBLIC_URL_TEMPLATE:https://century21mexico.com/propiedad/{id}}
+    refresh-interval: ${ONLINE21_REFRESH_INTERVAL:PT15M}
     # Registrar cada lead como prospecto en 21Online (POST /api/prospectos).
     push-prospects: ${ONLINE21_PUSH_PROSPECTS:false}
   # Asistente de WhatsApp (misma llave de OpenAI que app.ai) — ver assistant.infrastructure.AssistantProperties.

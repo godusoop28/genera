@@ -39,7 +39,7 @@ class GenioPlatform {
   private static final String UUID_KEY = "[0-9a-fA-F-]{36}";
   private static final int PAGE = 30;
   /** Desde aquí numera online21_key_seq (V064): una clave numérica en ese rango chocaría con otra propiedad. */
-  private static final long FIRST_OWN_ID = 9_000_001;
+  private static final long FIRST_OWN_ID = Online21PropertyMapper.FIRST_OWN_ID;
 
   private final GenioApi api;
   private final GenioKeys keys;
