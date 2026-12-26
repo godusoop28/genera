@@ -54,6 +54,7 @@ public class WhatsAppWebhookController {
   @PostMapping(PATH)
   public ResponseEntity<Void> receive(@RequestBody byte[] body, @RequestHeader(name = "X-Hub-Signature-256", required = false) String signature) {
     if (!whatsApp.validSignature(body, signature)) {
+      log.warn("Webhook de WhatsApp rechazado: {}", whatsApp.hasAppSecret() ? "la firma no coincide con WHATSAPP_APP_SECRET" : "falta WHATSAPP_APP_SECRET");
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
     JsonNode root;

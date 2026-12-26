@@ -28,6 +28,9 @@ public class WhatsAppCloudClient {
   /** Resultado de un envío. uncertain = no se sabe si llegó (tiempo de espera): no se reenvía solo. */
   public record SendResult(boolean ok, String messageId, String error, boolean retryable, boolean uncertain) {}
 
+  /** Error 131030: el número de prueba de Meta solo escribe a los teléfonos agregados en su lista. */
+  static final String NOT_IN_ALLOWED_LIST = "El teléfono no está en la lista de destinatarios del número de prueba de Meta";
+
   private final WhatsAppProperties properties;
   private final ObjectMapper objectMapper;
   private final RestClient restClient;
@@ -49,7 +52,20 @@ public class WhatsAppCloudClient {
   }
 
   public SendResult sendText(String to, String text) {
+    SendResult result = sendTextTo(to, text);
+    String alternative = withoutMobileOne(to);
+    // Meta entrega los celulares de México como 521…, pero la lista de destinatarios del número
+    // de prueba puede guardarlos como 52…. El rechazo es definitivo: no se envió nada todavía.
+    return alternative != null && !result.ok() && result.error() != null && result.error().contains(NOT_IN_ALLOWED_LIST) ? sendTextTo(alternative, text) : result;
+  }
+
+  private SendResult sendTextTo(String to, String text) {
     return send(Map.of("messaging_product", "whatsapp", "to", to, "type", "text", "text", Map.of("preview_url", true, "body", text)));
+  }
+
+  /** 521 + 10 dígitos → 52 + 10 dígitos; null si no es un celular de México con ese formato. */
+  static String withoutMobileOne(String waId) {
+    return waId != null && waId.matches("521\\d{10}") ? "52" + waId.substring(3) : null;
   }
 
   /** Plantilla aprobada con un parámetro de cuerpo (para avisar al asesor fuera de la ventana de 24 h). */
@@ -93,6 +109,9 @@ public class WhatsAppCloudClient {
       String text = error.path("message").asText("");
       int code = error.path("code").asInt(0);
       // 131047: fuera de la ventana de 24 h; solo se puede escribir con plantilla.
+      if (code == 131030) {
+        return NOT_IN_ALLOWED_LIST;
+      }
       return code == 131047 ? "Fuera de la ventana de 24 h de WhatsApp: hace falta una plantilla aprobada" : (text.length() > 200 ? text.substring(0, 200) : text);
     } catch (java.io.IOException | RuntimeException e) {
       return "error desconocido";
@@ -100,6 +119,10 @@ public class WhatsAppCloudClient {
   }
 
   /** Valida X-Hub-Signature-256 ("sha256=<hex>") con el App Secret de Meta, en tiempo constante. */
+  public boolean hasAppSecret() {
+    return properties.appSecret() != null && !properties.appSecret().isBlank();
+  }
+
   public boolean validSignature(byte[] body, String header) {
     String secret = properties.appSecret();
     if (secret == null || secret.isBlank() || header == null || !header.startsWith("sha256=")) {
