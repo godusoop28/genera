@@ -1,5 +1,6 @@
 package com.c21genera.assistant.web;
 
+import com.c21genera.assistant.application.DeliveryFailures;
 import com.c21genera.assistant.application.InboundService;
 import com.c21genera.assistant.infrastructure.WhatsAppCloudClient;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,8 +34,10 @@ public class WhatsAppWebhookController {
   private final InboundService inbound;
   private final WhatsAppCloudClient whatsApp;
   private final ObjectMapper objectMapper;
+  private final DeliveryFailures failures;
 
-  public WhatsAppWebhookController(InboundService inbound, WhatsAppCloudClient whatsApp, ObjectMapper objectMapper) {
+  public WhatsAppWebhookController(InboundService inbound, WhatsAppCloudClient whatsApp, ObjectMapper objectMapper, DeliveryFailures failures) {
+    this.failures = failures;
     this.inbound = inbound;
     this.whatsApp = whatsApp;
     this.objectMapper = objectMapper;
@@ -76,6 +79,11 @@ public class WhatsAppWebhookController {
           if ("failed".equals(status.path("status").asText())) {
             JsonNode error = status.path("errors").path(0);
             log.warn("WhatsApp: Meta no entregó un mensaje ({}: {})", error.path("code").asInt(), error.path("title").asText());
+            try {
+              failures.failed(status.path("id").asText(""), "Meta no lo entregó: " + error.path("title").asText("sin detalle") + " (" + error.path("code").asInt() + ")");
+            } catch (RuntimeException e) {
+              log.warn("No se pudo registrar una entrega fallida ({})", e.getClass().getSimpleName());
+            }
           }
         }
         for (JsonNode message : value.path("messages")) {

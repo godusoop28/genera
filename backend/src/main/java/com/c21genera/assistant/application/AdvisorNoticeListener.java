@@ -34,10 +34,12 @@ class AdvisorNoticeListener {
   private final PropertyDossier dossier;
   private final PropertyCatalog catalog;
   private final ConversationRepository conversations;
+  private final DeliveryFailures failures;
   private final Clock clock;
 
   AdvisorNoticeListener(
-      WhatsAppCloudClient whatsApp, LeadIntake leads, PropertyDossier dossier, PropertyCatalog catalog, ConversationRepository conversations, Clock clock) {
+      WhatsAppCloudClient whatsApp, LeadIntake leads, PropertyDossier dossier, PropertyCatalog catalog, ConversationRepository conversations, DeliveryFailures failures, Clock clock) {
+    this.failures = failures;
     this.whatsApp = whatsApp;
     this.leads = leads;
     this.dossier = dossier;
@@ -57,7 +59,9 @@ class AdvisorNoticeListener {
     }
     String to = event.advisorWhatsapp().replaceAll("\\D", "");
     SendResult result = send(event, to);
-    if (!result.ok()) {
+    if (result.ok()) {
+      failures.noticeSent(result.messageId(), event.leadId());
+    } else {
       log.warn("Aviso al asesor no enviado (lead {}): {}", event.leadId(), result.error());
     }
     leads.recordAdvisorNotice(event.leadId(), result.ok(), result.error());

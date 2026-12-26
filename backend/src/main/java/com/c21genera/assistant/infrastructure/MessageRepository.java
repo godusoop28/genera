@@ -2,6 +2,7 @@ package com.c21genera.assistant.infrastructure;
 
 import com.c21genera.assistant.domain.ConversationMessage;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 public interface MessageRepository extends JpaRepository<ConversationMessage, UUID> {
 
   boolean existsByExternalId(String externalId);
+
+  Optional<ConversationMessage> findByExternalId(String externalId);
 
   List<ConversationMessage> findByConversationIdOrderBySeqAsc(UUID conversationId);
 

@@ -40,7 +40,7 @@ class AdvisorNoticeListenerTest {
   private final PropertyDossier dossier = mock(PropertyDossier.class);
   private final PropertyCatalog catalog = mock(PropertyCatalog.class);
   private final ConversationRepository conversations = mock(ConversationRepository.class);
-  private final AdvisorNoticeListener listener = new AdvisorNoticeListener(whatsApp, leads, dossier, catalog, conversations, Clock.fixed(NOW, ZoneOffset.UTC));
+  private final AdvisorNoticeListener listener = new AdvisorNoticeListener(whatsApp, leads, dossier, catalog, conversations, mock(DeliveryFailures.class), Clock.fixed(NOW, ZoneOffset.UTC));
   private final LeadAssigned event = new LeadAssigned(UUID.randomUUID(), UUID.randomUUID(), "Ana", "+52 777 000 0000", "aviso", 618971L, List.of("Ana"));
 
   @BeforeEach
