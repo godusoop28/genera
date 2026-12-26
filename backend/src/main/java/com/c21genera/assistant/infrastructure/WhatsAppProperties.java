@@ -10,10 +10,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * webhook. appSecret: el "App Secret" de la app de Meta; con él se valida la
  * firma X-Hub-Signature-256 de cada llamada (sin él se rechazan todas).
  *
- * <p>advisorTemplate: plantilla aprobada por Meta para avisar al asesor fuera
- * de la ventana de 24 h, con un solo parámetro de cuerpo (el aviso). Vacío =
- * se intenta texto libre, que solo llega si el asesor escribió en las últimas
- * 24 h.
+ * <p>advisorTemplate: nombre de la plantilla para avisar al asesor fuera de la
+ * ventana de 24 h; con "_ficha" al final, la que lleva el PDF. Genera registra
+ * ambas en Meta al arrancar (ver AdvisorTemplates).
  */
 @ConfigurationProperties(prefix = "app.whatsapp")
 public record WhatsAppProperties(
@@ -30,6 +29,9 @@ public record WhatsAppProperties(
   public WhatsAppProperties {
     if (apiVersion == null || apiVersion.isBlank()) {
       apiVersion = "v23.0";
+    }
+    if (advisorTemplate == null || advisorTemplate.isBlank()) {
+      advisorTemplate = "genera_aviso_asesor";
     }
     if (advisorTemplateLanguage == null || advisorTemplateLanguage.isBlank()) {
       advisorTemplateLanguage = "es_MX";

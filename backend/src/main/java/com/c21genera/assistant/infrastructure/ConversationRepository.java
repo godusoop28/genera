@@ -42,5 +42,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     return findAbandonedRaw(Conversation.HandoffState.NONE, Conversation.Control.AI, idleSince, notBefore, intents, page);
   }
 
+  List<Conversation> findByWaIdIn(java.util.Collection<String> waIds);
+
   List<Conversation> findAllByOrderByLastMessageAtDesc(Pageable page);
 }

@@ -2,10 +2,12 @@ package com.c21genera.assistant.infrastructure;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +42,8 @@ public class WhatsAppCloudClient {
   /** Error 131030: el número de prueba de Meta solo escribe a los teléfonos agregados en su lista. */
   static final String NOT_IN_ALLOWED_LIST = "El teléfono no está en la lista de destinatarios del número de prueba de Meta";
 
+  private static final String BASE_URL = "https://graph.facebook.com/";
+
   private final WhatsAppProperties properties;
   private final ObjectMapper objectMapper;
   private final RestClient restClient;
@@ -51,7 +55,7 @@ public class WhatsAppCloudClient {
     this.objectMapper = objectMapper;
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
     factory.setReadTimeout(Duration.ofSeconds(20));
-    RestClient.Builder builder = RestClient.builder().baseUrl("https://graph.facebook.com/" + properties.apiVersion()).requestFactory(factory);
+    RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL + properties.apiVersion()).requestFactory(factory);
     if (properties.canSend()) {
       builder.defaultHeader("Authorization", "Bearer " + properties.accessToken().trim());
     }
@@ -78,29 +82,35 @@ public class WhatsAppCloudClient {
 
   private String uploadPhoto(String url) {
     byte[] jpeg = photos.jpeg(url);
-    if (jpeg == null) {
-      return null;
-    }
+    return jpeg == null ? null : upload(jpeg, MediaType.IMAGE_JPEG, "propiedad.jpg");
+  }
+
+  /** Sube un PDF para enviarlo; null si Meta no lo aceptó. */
+  public String uploadPdf(byte[] pdf) {
+    return upload(pdf, MediaType.APPLICATION_PDF, "ficha.pdf");
+  }
+
+  private String upload(byte[] content, MediaType type, String name) {
     try {
       HttpHeaders fileHeaders = new HttpHeaders();
-      fileHeaders.setContentType(MediaType.IMAGE_JPEG);
+      fileHeaders.setContentType(type);
       ByteArrayResource file =
-          new ByteArrayResource(jpeg) {
+          new ByteArrayResource(content) {
             @Override
             public String getFilename() {
-              return "propiedad.jpg";
+              return name;
             }
           };
       LinkedMultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
       form.add("messaging_product", "whatsapp");
-      form.add("type", "image/jpeg");
+      form.add("type", type.toString());
       form.add("file", new HttpEntity<>(file, fileHeaders));
       String raw = restClient.post().uri("/{phone}/media", properties.phoneNumberId()).contentType(MediaType.MULTIPART_FORM_DATA).body(form).retrieve().body(String.class);
       return objectMapper.readTree(raw).path("id").asText(null);
     } catch (RestClientResponseException e) {
-      log.warn("WhatsApp: no se pudo subir una foto ({}: {})", e.getStatusCode().value(), errorMessage(e.getResponseBodyAsString()));
+      log.warn("WhatsApp: no se pudo subir {} ({}: {})", name, e.getStatusCode().value(), errorMessage(e.getResponseBodyAsString()));
     } catch (java.io.IOException | RuntimeException e) {
-      log.warn("WhatsApp: no se pudo subir una foto ({})", e.getClass().getSimpleName());
+      log.warn("WhatsApp: no se pudo subir {} ({})", name, e.getClass().getSimpleName());
     }
     return null;
   }
@@ -122,7 +132,83 @@ public class WhatsAppCloudClient {
     return waId != null && waId.matches("521\\d{10}") ? "52" + waId.substring(3) : null;
   }
 
-  /** Plantilla aprobada con un parámetro de cuerpo (para avisar al asesor fuera de la ventana de 24 h). */
+  public SendResult sendDocument(String to, String mediaId, String fileName) {
+    return sendWithFallback(
+        to, number -> send(Map.of("messaging_product", "whatsapp", "to", number, "type", "document", "document", Map.of("id", mediaId, "filename", fileName))));
+  }
+
+  /** Aviso al asesor con la plantilla aprobada; con mediaId lleva la ficha en PDF. */
+  public SendResult sendAdvisorTemplate(String to, List<String> params, String mediaId, String fileName) {
+    List<Object> components = new ArrayList<>();
+    if (mediaId != null) {
+      components.add(Map.of("type", "header", "parameters", List.of(Map.of("type", "document", "document", Map.of("id", mediaId, "filename", fileName)))));
+    }
+    components.add(Map.of("type", "body", "parameters", params.stream().map(p -> Map.of("type", "text", "text", p)).toList()));
+    String name = mediaId != null ? AdvisorTemplates.withSheet(properties.advisorTemplate()) : properties.advisorTemplate();
+    Map<String, Object> template = Map.of("name", name, "language", Map.of("code", properties.advisorTemplateLanguage()), "components", components);
+    return sendWithFallback(to, number -> send(Map.of("messaging_product", "whatsapp", "to", number, "type", "template", "template", template)));
+  }
+
+  /** Registra en una cuenta las plantillas de aviso que falten y deja en el registro en qué estado las tiene Meta. */
+  void ensureAdvisorTemplates(String accountId) {
+    for (boolean sheet : new boolean[] {false, true}) {
+      String name = sheet ? AdvisorTemplates.withSheet(properties.advisorTemplate()) : properties.advisorTemplate();
+      try {
+        String raw = restClient.get().uri("/{account}/message_templates?name={name}&fields=name,status,language,rejected_reason", accountId, name).retrieve().body(String.class);
+        String status = null;
+        for (JsonNode t : objectMapper.readTree(raw).path("data")) {
+          if (name.equals(t.path("name").asText()) && properties.advisorTemplateLanguage().equals(t.path("language").asText())) {
+            status = t.path("status").asText() + (t.path("rejected_reason").asText("NONE").equals("NONE") ? "" : " (" + t.path("rejected_reason").asText() + ")");
+          }
+        }
+        if (status == null) {
+          Map<String, Object> definition = AdvisorTemplates.definition(name, properties.advisorTemplateLanguage(), sheet ? uploadSample(AdvisorTemplates.samplePdf()) : null);
+          String created =
+              restClient.post().uri("/{account}/message_templates", accountId).contentType(MediaType.APPLICATION_JSON).body(objectMapper.writeValueAsString(definition)).retrieve().body(String.class);
+          status = "enviada a revisión, " + objectMapper.readTree(created).path("status").asText();
+        }
+        log.info("WhatsApp: plantilla {} en la cuenta {}: {}", name, accountId, status);
+      } catch (RestClientResponseException e) {
+        log.warn("WhatsApp: no se pudo registrar la plantilla {} en la cuenta {} ({}: {})", name, accountId, e.getStatusCode().value(), templateError(e.getResponseBodyAsString()));
+      } catch (java.io.IOException | RuntimeException e) {
+        log.warn("WhatsApp: no se pudo registrar la plantilla {} en la cuenta {} ({})", name, accountId, e.getClass().getSimpleName());
+      }
+    }
+  }
+
+  /** Las plantillas con documento piden un archivo de muestra, que se sube a la app y no al número. */
+  private String uploadSample(byte[] pdf) throws java.io.IOException {
+    String app = objectMapper.readTree(restClient.get().uri("/app?fields=id").retrieve().body(String.class)).path("id").asText();
+    String session =
+        objectMapper
+            .readTree(
+                restClient.post().uri("/{app}/uploads?file_name=ficha.pdf&file_length={size}&file_type={type}", app, pdf.length, "application/pdf").retrieve().body(String.class))
+            .path("id")
+            .asText();
+    // El id trae "?sig=…": se arma la dirección completa para que no se vuelva a codificar.
+    String raw =
+        restClient
+            .post()
+            .uri(URI.create(BASE_URL + properties.apiVersion() + "/" + session))
+            .header("Authorization", "OAuth " + properties.accessToken().trim())
+            .header("file_offset", "0")
+            .contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .body(pdf)
+            .retrieve()
+            .body(String.class);
+    return objectMapper.readTree(raw).path("h").asText();
+  }
+
+  private String templateError(String body) {
+    try {
+      String detail = objectMapper.readTree(body).path("error").path("error_user_msg").asText("");
+      return detail.isBlank() ? errorMessage(body) : detail;
+    } catch (java.io.IOException e) {
+      return "error desconocido";
+    }
+  }
+
+  /** Plantilla aprobada con un parámetro de cuerpo (encuesta al cliente fuera de la ventana de 24 h). */
   public SendResult sendTemplate(String to, String template, String language, String bodyParam) {
     String param = bodyParam.replaceAll("[\\n\\t]+", " · ").replaceAll(" {4,}", "   ");
     return send(

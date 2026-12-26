@@ -21,6 +21,7 @@ import com.c21genera.online21.ProspectGateway;
 import com.c21genera.online21.ProspectGateway.ProspectRequest;
 import com.c21genera.shared.events.LeadEvents.LeadAssigned;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -132,7 +133,35 @@ class LeadRecorder {
     }
     events.publishEvent(
         new LeadAssigned(
-            lead.getId(), advisorId, advisorName, whatsapp, notice(lead, headline, AdvisorNotice.TEXT_MAX), notice(lead, headline, AdvisorNotice.TEMPLATE_PARAM_MAX)));
+            lead.getId(), advisorId, advisorName, whatsapp, notice(lead, headline, AdvisorNotice.TEXT_MAX), lead.getPropertyOnline21Id(), templateParams(lead, headline, advisorName)));
+  }
+
+  private List<String> templateParams(Lead lead, String headline, String advisorName) {
+    String property = lead.getPropertyTitle();
+    if (lead.getPropertyOnline21Id() != null) {
+      PropertySheet sheet = catalog.cached(lead.getPropertyOnline21Id()).map(LeadRecorder::sheetOf).orElse(null);
+      if (sheet != null) {
+        String details = String.join(", ", java.util.stream.Stream.of(sheet.title(), sheet.price(), sheet.location()).filter(v -> v != null && !v.isBlank()).toList());
+        property = param(details, 170, "") + " " + (sheet.url() != null ? sheet.url() : "Núm. " + sheet.ref());
+      }
+    }
+    String request =
+        "Le interesa " + INTEREST_TEXT.getOrDefault(lead.getInterest(), "información") + (lead.getBudget() == null ? "" : ", presupuesto " + money(lead.getBudget())) + "."
+            + (lead.getCoordinationNote() == null ? "" : " Coordinar: " + lead.getCoordinationNote())
+            + (lead.getSummary() == null ? "" : " " + lead.getSummary());
+    return List.of(
+        param(advisorName, 60, "asesor"),
+        param(headline, 60, "Nuevo lead"),
+        param(lead.getName(), 80, "Sin nombre"),
+        param(lead.getPhone(), 30, "Sin teléfono"),
+        param(property, 250, "Sin propiedad definida"),
+        param(request, 330, "Pide información"));
+  }
+
+  /** WhatsApp no admite saltos de línea ni valores vacíos en una plantilla. */
+  private static String param(String value, int max, String empty) {
+    String clean = value == null ? "" : value.replaceAll("\\s+", " ").strip();
+    return clean.isEmpty() ? empty : clean.length() > max ? clean.substring(0, max - 1).strip() + "…" : clean;
   }
 
   /** Registra el prospecto en 21Online si la integración está activa. Nunca falla el flujo del lead. */

@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * Al arrancar conecta las cuentas de WhatsApp configuradas con la app de Meta.
  * Verificar el webhook no basta: cada cuenta debe estar suscrita a la app para
- * que sus mensajes lleguen a Genera.
+ * que sus mensajes lleguen a Genera. También registra ahí las plantillas de aviso
+ * al asesor si faltan (Meta las revisa antes de permitir usarlas).
  */
 @Component
 class WhatsAppAccountSubscriber {
@@ -32,7 +33,10 @@ class WhatsAppAccountSubscriber {
       return;
     }
     // En segundo plano: una demora de Meta no debe retrasar el arranque.
-    Thread.ofVirtual().name("whatsapp-subscribe").start(() -> accountIds.forEach(this::subscribe));
+    Thread.ofVirtual().name("whatsapp-subscribe").start(() -> accountIds.forEach(id -> {
+      subscribe(id);
+      whatsApp.ensureAdvisorTemplates(id);
+    }));
   }
 
   void subscribe(String accountId) {
