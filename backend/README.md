@@ -328,7 +328,7 @@ Variables (ver `.env.example`): `ASSISTANT_MODE` (OFF/TEST_ONLY/ON; el
 simulador del panel funciona siempre que haya `AI_API_KEY`),
 `ASSISTANT_MODEL` (vacío = `AI_MODEL`), `ONLINE21_API_KEY` (Mi Perfil → API
 Keys en 21Online), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`,
-`WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ADVISOR_TEMPLATE`.
+`WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_BUSINESS_ACCOUNT_IDS`, `WHATSAPP_ADVISOR_TEMPLATE`.
 
 Pendiente de validar con credenciales reales: el formato exacto de la
 respuesta de `GET /api/propiedades` de 21Online (el mapeo acepta JSON-LD y

@@ -119,6 +119,18 @@ public class WhatsAppCloudClient {
   }
 
   /** Valida X-Hub-Signature-256 ("sha256=<hex>") con el App Secret de Meta, en tiempo constante. */
+  /** Conecta una cuenta de WhatsApp con esta app; sin esto Meta no manda sus mensajes al webhook. Repetirlo no hace daño. */
+  public SendResult subscribeAccount(String accountId) {
+    try {
+      restClient.post().uri("/{account}/subscribed_apps", accountId).retrieve().toBodilessEntity();
+      return new SendResult(true, null, null, false, false);
+    } catch (RestClientResponseException e) {
+      return new SendResult(false, null, "WhatsApp " + e.getStatusCode().value() + ": " + errorMessage(e.getResponseBodyAsString()), false, false);
+    } catch (ResourceAccessException e) {
+      return new SendResult(false, null, "Sin respuesta de WhatsApp", true, true);
+    }
+  }
+
   public boolean hasAppSecret() {
     return properties.appSecret() != null && !properties.appSecret().isBlank();
   }
