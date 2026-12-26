@@ -14,6 +14,11 @@ export function updateUser(id: string, name: string, email: string, roleCode: Ba
   return apiClient.patch<UserResponse>(`/internal/users/${id}`, { name, email, roleCode });
 }
 
+/** Autoriza o retira a un directivo la descarga de documentos. */
+export function setDocumentDownload(id: string, allowed: boolean) {
+  return apiClient.put<UserResponse>(`/internal/users/${id}/document-download`, { allowed });
+}
+
 export function activateUser(id: string) {
   return apiClient.post<UserResponse>(`/internal/users/${id}/activate`);
 }

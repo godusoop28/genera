@@ -104,7 +104,7 @@ hace nada si la variable está vacía, y nunca corre en `prod`).
 - El staff consulta los documentos en un visor (`DocumentViewer`): cada página
   llega como imagen JPEG con marca de agua de quien consulta, sin el archivo
   original. Descargar o imprimir el original requiere `DOCUMENT_DOWNLOAD`
-  (solo administrador); la vista previa del correo a notaría tampoco trae
+  (administrador y directivos autorizados); la vista previa del correo a notaría tampoco trae
   ligas de descarga sin ese permiso.
 - Además de los requisitos de la política, se pueden agregar documentos con
   nombre libre (tipo `OTHER`, `custom_name`), aprobar como excepción con nota
@@ -201,7 +201,8 @@ firmados (CC#20) no se bloquean. Generar la versión para firma ya no la envía:
 
 Todos los que pueden consultar un documento lo imprimen con marca de agua (nombre, fecha y hora);
 el servidor entrega imágenes ya marcadas y registra el **intento**: el navegador no informa si se
-imprimió. Solo `ADMINISTRATOR` tiene `DOCUMENT_DOWNLOAD` (`DIRECTOR` lo perdió en V060). El
+imprimió. `DOCUMENT_DOWNLOAD` lo tiene `ADMINISTRATOR` y, desde V065, cada directivo al que el
+administrador se lo autorice en Usuarios (`app_user.document_download`; se pierde al cambiar de rol). El
 asesor puede pedir que lo imprima el administrador; autorizarlo (`DOCUMENT_PRINT_AUTHORIZE`) no
 da descarga.
 
@@ -348,7 +349,8 @@ esa credencial.
   del módulo no cambia. `GenioApi` = HTTP y token, `GenioMapper` = traducción.
 - **Números:** las propiedades anteriores conservan el suyo (`ListingKey`). A
   las nuevas (`GI-…`), asesores y prospectos se les asigna uno en
-  `online21_key` (desde 9000001). Los asesores se reconocen por correo.
+  `online21_key` (desde 9000001), que guarda sus dos claves (`GI-…` y UUID) para
+  no duplicarlas. Los asesores se reconocen por correo.
 - **Edición:** la API consulta y edita por el UUID de la propiedad, que solo
   viene en la ruta de sus fotos.
 - **No la entrega ni la recibe la API:** encabezado, comisión, tipo de

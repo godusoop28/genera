@@ -118,4 +118,13 @@ class GenioMapperTest {
     assertThat(GenioMapper.toReso(Map.of("status", "cancelada"), Map.of(), null)).containsEntry("StandardStatus", "Canceled");
     assertThatThrownBy(() -> GenioMapper.toReso(Map.of("status", "cerrada"), Map.of(), null)).isInstanceOf(PublishException.class);
   }
+
+  @Test
+  void neverSendsWhatTheNewApiDoesNotReceiveNorBlanksTheAddress() {
+    java.util.Map<String, Object> changes = new java.util.HashMap<>();
+    for (String field : java.util.List.of("encabezado", "calle", "numero", "comision", "tipoComision", "tipoDeContrato", "estacionamientos", "nivelesConstruidos", "ocultarCalleInternet")) {
+      changes.put(field, null);
+    }
+    org.assertj.core.api.Assertions.assertThat(GenioMapper.toReso(changes, java.util.Map.of(), null)).isEmpty();
+  }
 }

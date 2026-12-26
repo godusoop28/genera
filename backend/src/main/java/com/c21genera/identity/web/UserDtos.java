@@ -23,6 +23,8 @@ public final class UserDtos {
 
   public record UpdateUserRequest(@NotBlank @Size(max = 160) String name, @NotBlank @Email @Size(max = 255) String email, @NotNull RoleCode roleCode) {}
 
+  public record DocumentDownloadRequest(@NotNull Boolean allowed) {}
+
   public record OffboardUserRequest(@NotBlank @Size(max = 500) String reason) {}
 
   /** locked: bloqueada ahora por intentos fallidos (hasta lockedUntil). */
@@ -38,7 +40,9 @@ public final class UserDtos {
       Instant lockedUntil,
       Instant passwordChangedAt,
       Instant offboardedAt,
-      Instant createdAt) {
+      Instant createdAt,
+      // Directivo autorizado a descargar documentos (el administrador siempre puede).
+      boolean documentDownload) {
 
     public static UserResponse from(User user) {
       return from(user, Instant.now());
@@ -58,7 +62,8 @@ public final class UserDtos {
           locked ? user.getLockedUntil() : null,
           user.getPasswordChangedAt(),
           user.getOffboardedAt(),
-          user.getCreatedAt());
+          user.getCreatedAt(),
+          user.isDocumentDownload());
     }
   }
 

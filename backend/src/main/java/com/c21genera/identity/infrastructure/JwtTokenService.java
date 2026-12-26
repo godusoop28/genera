@@ -4,6 +4,7 @@ import com.c21genera.identity.domain.User;
 import com.c21genera.shared.config.JwtProperties;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -29,7 +30,10 @@ public class JwtTokenService {
     Instant now = clock.instant();
     Instant expiresAt = now.plus(properties.accessTtl());
 
-    List<String> permissions = user.getRole().getPermissions().stream().map(p -> p.getCode()).toList();
+    List<String> permissions = new ArrayList<>(user.getRole().getPermissions().stream().map(p -> p.getCode()).toList());
+    if (user.isDocumentDownload() && !permissions.contains("DOCUMENT_DOWNLOAD")) {
+      permissions.add("DOCUMENT_DOWNLOAD");
+    }
 
     JwtClaimsSet claims =
         JwtClaimsSet.builder()

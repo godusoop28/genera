@@ -473,7 +473,7 @@ export interface DownloadResponse {
 
 export interface ViewerResponse {
   pageCount: number;
-  /** Solo el administrador descarga el original; imprimir con marca de agua lo puede cualquiera que lo consulte (CC#55). */
+  /** Solo el administrador y los directivos que él autorice descargan el original; imprimir con marca de agua lo puede cualquiera que lo consulte (CC#55). */
   canDownload: boolean;
 }
 
@@ -763,6 +763,8 @@ export interface UserResponse {
   passwordChangedAt: string | null;
   offboardedAt: string | null;
   createdAt: string | null;
+  /** Directivo autorizado a descargar documentos (el administrador siempre puede). */
+  documentDownload: boolean;
 }
 
 /** Enlace de un solo uso para definir contraseña: solo se muestra una vez. */

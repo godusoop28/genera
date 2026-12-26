@@ -55,6 +55,10 @@ public class User extends AuditableEntity {
 
   private Instant offboardedAt;
 
+  /** Directivo autorizado por el administrador a descargar los documentos (corrige el #55). */
+  @Column(nullable = false)
+  private boolean documentDownload;
+
   protected User() {}
 
   public User(String name, String email, String passwordHash, Role role) {
@@ -100,8 +104,20 @@ public class User extends AuditableEntity {
     return passwordHash != null;
   }
 
+  /** La autorización de descarga es del directivo: se pierde al cambiar de rol. */
   public void changeRole(Role role) {
     this.role = role;
+    if (role.getCode() != RoleCode.DIRECTOR) {
+      this.documentDownload = false;
+    }
+  }
+
+  public void allowDocumentDownload(boolean allowed) {
+    this.documentDownload = allowed;
+  }
+
+  public boolean isDocumentDownload() {
+    return documentDownload;
   }
 
   /** Reactiva una cuenta desactivada; si nunca definió contraseña vuelve a PENDING. */

@@ -19,6 +19,7 @@ import {
   issuePasswordLink,
   listUsers,
   offboardUser,
+  setDocumentDownload,
   unlockUser,
   updateUser,
 } from "@/lib/api/users";
@@ -31,6 +32,7 @@ import {
   CircleSlash,
   Clock,
   Copy,
+  Download,
   KeyRound,
   Lock,
   MessageCircle,
@@ -263,6 +265,13 @@ export function UsersTable({ createOpen, onCreateOpenChange, onShowRoles }: User
       onEdit={openEdit}
       onLink={(u) => setPending({ kind: "link", user: u })}
       onUnlock={(u) => act(u, () => unlockUser(u.id), `La cuenta de ${u.name} quedó desbloqueada.`)}
+      onDownload={(u) =>
+        act(
+          u,
+          () => setDocumentDownload(u.id, !u.documentDownload),
+          u.documentDownload ? `${u.name} ya no puede descargar documentos.` : `${u.name} ya puede descargar documentos.`,
+        )
+      }
       onActivate={(u) => act(u, () => activateUser(u.id), `${u.name} quedó reactivado.`)}
       onDeactivate={(u) => setPending({ kind: "deactivate", user: u })}
       onOffboard={(u) => setPending({ kind: "offboard", user: u })}
@@ -402,7 +411,7 @@ export function UsersTable({ createOpen, onCreateOpenChange, onShowRoles }: User
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-obsessed">Accesos por rol</p>
-          <p className="text-sm text-muted">Cada usuario tiene los permisos de su rol. Consulta qué puede hacer cada uno y quién administra las cuentas.</p>
+          <p className="text-sm text-muted">Cada usuario tiene los permisos de su rol; la descarga de documentos se autoriza por persona a los directivos. Consulta qué puede hacer cada uno y quién administra las cuentas.</p>
         </div>
         <Button variant="secondary" onClick={onShowRoles} className="self-start sm:self-auto">
           Ver roles y permisos <ArrowRight className="h-4 w-4" aria-hidden />
@@ -600,6 +609,11 @@ function StatusBadges({ user }: { user: UserResponse }) {
           <Lock aria-hidden /> Bloqueada{user.lockedUntil ? ` hasta ${timeFormat.format(new Date(user.lockedUntil))}` : ""}
         </Badge>
       ) : null}
+      {user.documentDownload ? (
+        <Badge tone="neutral">
+          <Download aria-hidden /> Descarga documentos
+        </Badge>
+      ) : null}
       {user.status === "OFFBOARDED" && user.offboardedAt ? <span className="text-xs text-muted">desde {dateFormat.format(new Date(user.offboardedAt))}</span> : null}
     </div>
   );
@@ -612,6 +626,7 @@ function UserActions({
   onEdit,
   onLink,
   onUnlock,
+  onDownload,
   onActivate,
   onDeactivate,
   onOffboard,
@@ -622,6 +637,7 @@ function UserActions({
   onEdit: (u: UserResponse) => void;
   onLink: (u: UserResponse) => void;
   onUnlock: (u: UserResponse) => void;
+  onDownload: (u: UserResponse) => void;
   onActivate: (u: UserResponse) => void;
   onDeactivate: (u: UserResponse) => void;
   onOffboard: (u: UserResponse) => void;
@@ -634,6 +650,11 @@ function UserActions({
       <Button variant="ghost" size="sm" onClick={() => onEdit(user)} aria-label={`Editar a ${user.name}`} disabled={busy}>
         <Pencil className="h-3.5 w-3.5" aria-hidden /> Editar
       </Button>
+      {user.roleCode === "DIRECTOR" ? (
+        <Button variant="ghost" size="sm" onClick={() => onDownload(user)} disabled={busy} aria-label={`${user.documentDownload ? "Quitar" : "Permitir"} descarga de documentos a ${user.name}`}>
+          <Download className="h-3.5 w-3.5" aria-hidden /> {user.documentDownload ? "Quitar descarga" : "Permitir descarga"}
+        </Button>
+      ) : null}
       {user.status !== "INACTIVE" && !isMe ? (
         <Button variant="ghost" size="sm" onClick={() => onLink(user)} disabled={busy} aria-label={`Enlace de contraseña para ${user.name}`}>
           <KeyRound className="h-3.5 w-3.5" aria-hidden /> {user.status === "PENDING" ? "Nuevo enlace de alta" : "Restablecer contraseña"}

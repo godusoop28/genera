@@ -466,6 +466,10 @@ public class PropertyService {
         if (savedId != null) {
           tx.executeWithoutResult(s -> load(id).linkOnline21(savedId));
         }
+      } catch (DataIntegrityViolationException e) {
+        // 21Online la publicó y se importó antes de saber que era esta (p. ej. tras un alta sin respuesta).
+        tx.executeWithoutResult(
+            s -> load(id).markFailed("Esta propiedad ya está en Genera, importada de 21Online. Edita esa ficha y elimina esta copia.", false));
       }
     } finally {
       inFlight.remove(id);
@@ -711,7 +715,7 @@ public class PropertyService {
       return;
     }
     if (!inInventory.isEmpty()) {
-      suspendRetired(linked);
+      suspendRetired(linked, inInventory.size());
     }
     Map<Long, Instant> remote;
     try {
@@ -742,13 +746,20 @@ public class PropertyService {
    * cancelada…): aquí queda "suspendida" para no seguir ofreciéndola. No se manda nada a 21Online. Las que
    * se dieron de alta desde Genera y aún no se han visto allá siguen en revisión: no se tocan.
    */
-  private void suspendRetired(List<CrmProperty> missing) {
+  private void suspendRetired(List<CrmProperty> missing, int active) {
     if (!listings.onlyActive()) {
       return;
     }
+    List<CrmProperty> gone =
+        missing.stream().filter(p -> p.getSyncStatus() == SyncStatus.DONE && p.getRemoteModifiedAt() != null && "enPromocion".equals(p.data().status())).toList();
+    // Que desaparezcan muchas a la vez apunta a una falla o a un cambio de permisos allá, no a ventas reales.
+    if (gone.size() > Math.max(15, active / 3)) {
+      log.warn("{} propiedades dejaron de aparecer en 21Online a la vez ({} activas): no se suspende ninguna", gone.size(), active);
+      return;
+    }
     int retired = 0;
-    for (CrmProperty p : missing) {
-      if (p.getSyncStatus() != SyncStatus.DONE || p.getRemoteModifiedAt() == null || !"enPromocion".equals(p.data().status()) || !inFlight.add(p.getId())) {
+    for (CrmProperty p : gone) {
+      if (!inFlight.add(p.getId())) {
         continue;
       }
       try {

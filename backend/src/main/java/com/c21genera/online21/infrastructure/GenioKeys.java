@@ -1,5 +1,6 @@
 package com.c21genera.online21.infrastructure;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -50,17 +51,45 @@ class GenioKeys {
     return id;
   }
 
-  /** Número ya asignado a la clave; null si aún no tiene. */
-  Long known(Kind kind, String key) {
-    Long cached = ids.get(kind + ":" + key);
+  /**
+   * Número de una propiedad nueva por cualquiera de sus dos claves: la "GI-…" (listingKey) y la interna
+   * (resourceKey, null mientras no tiene fotos). Recuerda ambas: si después llega solo una, es la misma.
+   */
+  long idOfProperty(String listingKey, String resourceKey) {
+    if (resourceKey == null || resourceKey.equals(listingKey)) {
+      return idOf(Kind.PROPERTY, listingKey);
+    }
+    String cacheKey = Kind.PROPERTY + ":" + listingKey + "|" + resourceKey;
+    Long cached = ids.get(cacheKey);
     if (cached != null) {
       return cached;
     }
-    Long id = tx.execute(s -> find(kind, key));
-    if (id != null) {
-      ids.put(kind + ":" + key, id);
-    }
+    Long id =
+        tx.execute(
+            s -> {
+              Long byListing = find(Kind.PROPERTY, listingKey);
+              Long found = byListing != null ? byListing : find(Kind.PROPERTY, resourceKey);
+              if (found == null) {
+                found = resolve(Kind.PROPERTY, listingKey, List.of());
+              }
+              jdbc.update(
+                  "UPDATE online21_key k SET alias = CASE WHEN k.external_key = ? THEN ? ELSE ? END WHERE k.kind = ? AND k.id = ? AND k.alias IS NULL"
+                      + " AND NOT EXISTS (SELECT 1 FROM online21_key o WHERE o.kind = k.kind AND o.id <> k.id AND (o.external_key IN (?, ?) OR o.alias IN (?, ?)))",
+                  listingKey, resourceKey, listingKey, Kind.PROPERTY.name(), found, listingKey, resourceKey, listingKey, resourceKey);
+              return found;
+            });
+    ids.put(cacheKey, Objects.requireNonNull(id));
     return id;
+  }
+
+  /** Todas las claves conocidas de un número (vacía si no se conoce). */
+  List<String> keysOf(Kind kind, long id) {
+    return tx.execute(
+        s ->
+            jdbc.query("SELECT external_key, alias FROM online21_key WHERE kind = ? AND id = ?", (r, i) -> Arrays.asList(r.getString(1), r.getString(2)), kind.name(), id).stream()
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .toList());
   }
 
   /** La clave de 21Online de un número de Genera; null si no se conoce. */
@@ -89,7 +118,7 @@ class GenioKeys {
   }
 
   private Long find(Kind kind, String key) {
-    return first(jdbc.queryForList("SELECT id FROM online21_key WHERE kind = ? AND external_key = ?", Long.class, kind.name(), key));
+    return first(jdbc.queryForList("SELECT id FROM online21_key WHERE kind = ? AND (external_key = ? OR alias = ?) ORDER BY id LIMIT 1", Long.class, kind.name(), key, key));
   }
 
   private static <T> T first(List<T> rows) {

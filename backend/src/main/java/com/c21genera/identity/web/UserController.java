@@ -4,6 +4,7 @@ import com.c21genera.identity.CurrentUser;
 import com.c21genera.identity.application.UserService;
 import com.c21genera.identity.application.UserService.CreatedUser;
 import com.c21genera.identity.web.UserDtos.CreateUserRequest;
+import com.c21genera.identity.web.UserDtos.DocumentDownloadRequest;
 import com.c21genera.identity.web.UserDtos.CreatedUserResponse;
 import com.c21genera.identity.web.UserDtos.OffboardUserRequest;
 import com.c21genera.identity.web.UserDtos.SetupLinkResponse;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -61,6 +63,11 @@ public class UserController {
   @PatchMapping("/{id}")
   public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateUserRequest request, @AuthenticationPrincipal Jwt jwt) {
     return UserResponse.from(userService.update(id, request.name(), request.email(), request.roleCode(), CurrentUser.from(jwt)));
+  }
+
+  @PutMapping("/{id}/document-download")
+  public UserResponse documentDownload(@PathVariable UUID id, @Valid @RequestBody DocumentDownloadRequest request, @AuthenticationPrincipal Jwt jwt) {
+    return UserResponse.from(userService.allowDocumentDownload(id, request.allowed(), CurrentUser.from(jwt)));
   }
 
   @PostMapping("/{id}/activate")

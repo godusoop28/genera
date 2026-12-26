@@ -138,6 +138,24 @@ class AccountAdministrationTest {
   }
 
   @Test
+  void onlyDirectorsCanBeAllowedToDownloadAndLoseItWithTheRole() {
+    Role director = new Role(RoleCode.DIRECTOR, "Director", "");
+    User carla = stored(new User("Carla", "carla@genera.mx", "hash", director));
+    User ana = stored(new User("Ana", "ana@genera.mx", "hash", advisorRole));
+
+    assertThatThrownBy(() -> service.allowDocumentDownload(ana.getId(), true, actor)).hasMessageContaining("directivo");
+    service.allowDocumentDownload(carla.getId(), true, actor);
+
+    assertThat(carla.isDocumentDownload()).isTrue();
+    assertThat(sessions.validate(jwtOf(carla, NOW.minusSeconds(5))).hasErrors()).isTrue();
+    verify(events).publishEvent(any(UserAccountChanged.class));
+
+    when(roles.findByCode(RoleCode.ADVISOR)).thenReturn(Optional.of(advisorRole));
+    service.update(carla.getId(), "Carla", "carla@genera.mx", RoleCode.ADVISOR, actor);
+    assertThat(carla.isDocumentDownload()).isFalse();
+  }
+
+  @Test
   void offboardingRequiresAReasonAndReassigningPendingWork() {
     User ana = stored(new User("Ana", "ana@genera.mx", "hash", advisorRole));
     workload.add(new StaffWorkload.Item("Expedientes en curso", 3));

@@ -139,6 +139,25 @@ public class UserService {
     return user;
   }
 
+  /** Autoriza (o retira) a un directivo la descarga de documentos; ningún otro perfil la puede tener. */
+  public User allowDocumentDownload(UUID userId, boolean allowed, CurrentUser actor) {
+    requireRoleManage(actor);
+    User user = get(userId);
+    requireNotOffboarded(user);
+    if (allowed && user.getRole().getCode() != RoleCode.DIRECTOR) {
+      throw new UnprocessableException("DOWNLOAD_ONLY_DIRECTORS", "Solo se puede autorizar la descarga a un directivo.");
+    }
+    if (user.isDocumentDownload() == allowed) {
+      return user;
+    }
+    user.allowDocumentDownload(allowed);
+    // Igual que al cambiar de rol: el permiso viaja en el token.
+    user.revokeSessions(clock.instant());
+    sessions.evict(user.getId());
+    publish(user, "DOWNLOAD_CHANGED", allowed ? "Autorizó la descarga de documentos" : "Retiró la descarga de documentos", actor);
+    return user;
+  }
+
   public User activate(UUID userId, CurrentUser actor) {
     User user = get(userId);
     requireNotOffboarded(user);

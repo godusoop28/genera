@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,7 +36,10 @@ class GenioPlatform {
 
   private static final Logger log = LoggerFactory.getLogger(GenioPlatform.class);
   private static final Duration FRESH = Duration.ofMinutes(1);
+  private static final String UUID_KEY = "[0-9a-fA-F-]{36}";
   private static final int PAGE = 30;
+  /** Desde aquí numera online21_key_seq (V064): una clave numérica en ese rango chocaría con otra propiedad. */
+  private static final long FIRST_OWN_ID = 9_000_001;
 
   private final GenioApi api;
   private final GenioKeys keys;
@@ -99,16 +104,10 @@ class GenioPlatform {
 
   /** Las que vienen de la plataforma anterior conservan su número; a las nuevas se les asigna uno. */
   private long propertyId(String listingKey, String resourceKey) {
-    if (listingKey.matches("\\d{1,18}")) {
+    if (listingKey.matches("\\d{1,18}") && Long.parseLong(listingKey) < FIRST_OWN_ID) {
       return Long.parseLong(listingKey);
     }
-    if (resourceKey == null) {
-      return keys.idOf(Kind.PROPERTY, listingKey);
-    }
-    // Al darla de alta o mientras no tiene fotos solo se conoce una de las dos claves: vale la que ya tenga número.
-    Long byResource = keys.known(Kind.PROPERTY, resourceKey);
-    Long byListing = byResource != null ? null : keys.known(Kind.PROPERTY, listingKey);
-    return byResource != null ? byResource : byListing != null ? byListing : keys.idOf(Kind.PROPERTY, resourceKey);
+    return keys.idOfProperty(listingKey, resourceKey);
   }
 
   // ---------------------------------------------------------------------------
@@ -219,19 +218,30 @@ class GenioPlatform {
       return;
     }
     // Recién dada de alta: no aparece en el inventario hasta que 21Online la aprueba.
-    String key = p != null ? (p.resourceKey() != null ? p.resourceKey() : p.listingKey()) : keys.keyOf(Kind.PROPERTY, id);
-    if (key == null) {
+    Set<String> candidates = new LinkedHashSet<>();
+    if (p != null && p.resourceKey() != null) {
+      candidates.add(p.resourceKey());
+    }
+    // La API edita por la clave interna (UUID); la "GI-…" o el número quedan como último recurso.
+    keys.keysOf(Kind.PROPERTY, id).stream().sorted(Comparator.comparing((String k) -> !k.matches(UUID_KEY))).forEach(candidates::add);
+    if (p != null) {
+      candidates.add(p.listingKey());
+    }
+    if (candidates.isEmpty()) {
       throw new PublishException("La propiedad ya no está activa en 21Online: edítala o reactívala directamente allá.", false);
     }
-    try {
-      api.patch("Property/" + key, body);
-    } catch (RestClientResponseException e) {
-      if (e.getStatusCode().value() != 404 || p == null || key.equals(p.listingKey())) {
-        throw e;
+    for (String key : candidates) {
+      try {
+        api.patch("Property/" + key, body);
+        forget();
+        return;
+      } catch (RestClientResponseException e) {
+        if (e.getStatusCode().value() != 404) {
+          throw e;
+        }
       }
-      api.patch("Property/" + p.listingKey(), body);
     }
-    forget();
+    throw new PublishException("21Online no encontró la propiedad para editarla (puede no tener fotos o ya no estar activa). El cambio quedó guardado en Genera; hazlo también en 21Online.", false);
   }
 
   private String agentKey(Map<String, Object> payload) {
