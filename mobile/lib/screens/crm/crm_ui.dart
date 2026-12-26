@@ -94,11 +94,9 @@ class PropertyMini extends StatelessWidget {
           Text(title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: c.fg), maxLines: 2, overflow: TextOverflow.ellipsis),
           if (p.online21Id != null)
             InkWell(
-              onTap: () => openUrl(context, '${AppConfig.online21BaseUrl}/propiedades/ver/${p.online21Id}'),
+              onTap: () => context.push('/propiedades/21online/${p.online21Id}'),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text('${p.key ?? p.online21Id}', style: TextStyle(fontSize: 12, color: c.goldText)),
-                const SizedBox(width: 3),
-                Icon(Icons.open_in_new, size: 12, color: c.goldText),
               ]),
             )
           else if (p.key != null)

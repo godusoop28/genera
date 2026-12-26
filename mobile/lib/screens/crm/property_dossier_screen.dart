@@ -159,8 +159,8 @@ class _Online21PropertyScreenState extends State<Online21PropertyScreen> with Si
           Btn('Compartir', icon: Icons.share_outlined, small: true, variant: BtnVariant.secondary,
               onPressed: () => SharePlus.instance.share(ShareParams(text: '${l.title} · ${listingPrice(l.operation, l.salePrice, l.rentPrice, l.currency)}\n${d.publicUrl}'))),
         if (generaId != null) Btn('Editar en Genera', icon: Icons.edit_outlined, small: true, variant: BtnVariant.secondary, onPressed: () => context.push('/propiedades/$generaId')),
-        Btn('Abrir en 21Online', icon: Icons.open_in_new, small: true, variant: BtnVariant.secondary,
-            onPressed: () => openUrl(context, '${AppConfig.online21BaseUrl}/propiedades/ver/${l.id}')),
+        if (l.panelUrl != null) Btn('Abrir en 21Online', icon: Icons.open_in_new, small: true, variant: BtnVariant.secondary,
+            onPressed: () => openUrl(context, l.panelUrl!)),
       ],
       children: [
         if (photos.isEmpty)

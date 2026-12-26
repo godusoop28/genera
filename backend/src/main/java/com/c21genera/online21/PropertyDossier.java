@@ -32,6 +32,13 @@ public interface PropertyDossier {
   /** PDF de la ficha técnica; vacío si la propiedad no existe. */
   Optional<byte[]> sheet(long id, SheetVariant variant);
 
+  /** 21Online no comparte ese dato por su API; el mensaje es apto para mostrarse. */
+  class NotSharedException extends RuntimeException {
+    public NotSharedException(String message) {
+      super(message);
+    }
+  }
+
   /** Variantes de la ficha, como en 21Online. */
   enum SheetVariant {
     /** Con los datos de contacto del asesor. */

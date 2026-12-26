@@ -335,6 +335,33 @@ arreglo plano), qué acepta `POST /api/prospectos`
 (`ONLINE21_PUSH_PROSPECTS=false` por defecto) y el comportamiento del modelo
 de `AI_MODEL` con la Responses API (herramientas + JSON Schema estricto).
 
+### Nueva plataforma de 21Online (V064)
+
+Con `ONLINE21_CLIENT_ID` y `ONLINE21_CLIENT_SECRET` (también se aceptan
+`nueva_c21OnlineClientId` y `nueva_c21TokenSecret`) todo pasa por la API
+externa RESO (`https://api.genioinmobiliario.com/api/v1/external/docs`, OAuth2
+`client_credentials` en `/oauth2/token`, 120 llamadas por minuto).
+`ONLINE21_API_KEY` y lo descrito abajo sobre la API anterior solo aplican sin
+esa credencial.
+
+- `GenioPlatform` presenta la API nueva con la forma de la anterior; el resto
+  del módulo no cambia. `GenioApi` = HTTP y token, `GenioMapper` = traducción.
+- **Números:** las propiedades anteriores conservan el suyo (`ListingKey`). A
+  las nuevas (`GI-…`), asesores y prospectos se les asigna uno en
+  `online21_key` (desde 9000001). Los asesores se reconocen por correo.
+- **Edición:** la API consulta y edita por el UUID de la propiedad, que solo
+  viene en la ruta de sus fotos.
+- **No la entrega ni la recibe la API:** encabezado, comisión, tipo de
+  contrato, estacionamientos, niveles, visibilidad y notas. Tampoco se mandan
+  las amenidades. `GenioMapper.complete` conserva lo capturado en Genera.
+- **Solo trae las activas:** una que deja de aparecer queda "suspendida" en
+  Genera (no se manda nada a 21Online) y vuelve a promoción si reaparece.
+- **Alta:** usa `ExternalId`, así que reintentar no duplica; entra a revisión
+  de 21Online antes de publicarse.
+- **Prospectos** (`ONLINE21_PUSH_PROSPECTS`, apagado): crea o reutiliza el
+  prospecto y agrega una nota; el asesor lo asigna 21Online con sus reglas.
+- Portales y seguimientos no existen en la API nueva.
+
 ### Propiedades del CRM vinculadas con 21Online (V035)
 
 Pantalla `/propiedades` (permisos `PROPERTY_VIEW` y `PROPERTY_MANAGE`;

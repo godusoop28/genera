@@ -157,6 +157,16 @@ class Online21Listings implements PropertyListings {
     return out;
   }
 
+  @Override
+  public ListingDraft complete(ListingDraft remote, ListingDraft known) {
+    return client.newPlatform() ? GenioMapper.complete(remote, known) : remote;
+  }
+
+  @Override
+  public boolean onlyActive() {
+    return client.newPlatform();
+  }
+
   private static RemoteListing remote(JsonNode node) {
     return new RemoteListing(
         node.path("id").asLong(),
@@ -211,7 +221,7 @@ class Online21Listings implements PropertyListings {
 
   private void requireAvailable() {
     if (!available()) {
-      throw new PublishException("La integración con 21Online no está configurada (falta ONLINE21_API_KEY).", false);
+      throw new PublishException("La integración con 21Online no está configurada (falta la credencial de la API).", false);
     }
   }
 
@@ -228,7 +238,7 @@ class Online21Listings implements PropertyListings {
       int status = r.getStatusCode().value();
       log.warn("21Online rechazó {} una propiedad (HTTP {})", action, status);
       if (status == 401 || status == 403) {
-        return new PublishException("21Online rechazó la llave de la API (HTTP " + status + "). Revisa ONLINE21_API_KEY y sus permisos.", false);
+        return new PublishException("21Online rechazó la llave de la API (HTTP " + status + "). Revisa la credencial y sus permisos en 21Online → API Externa.", false);
       }
       String detail = null;
       try {

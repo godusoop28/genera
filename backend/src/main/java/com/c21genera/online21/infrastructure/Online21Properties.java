@@ -4,7 +4,12 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Integración con la API REST de 21Online ("API Genio Inmobiliario",
+ * Integración con 21Online.
+ *
+ * <p>Plataforma nueva (app.21online.lat → API Externa): apiUrl, clientId y clientSecret. officeNumber es el
+ * número de la oficina en la clave pública de las propiedades ("634294--649").
+ *
+ * <p>Plataforma anterior (solo si no hay credencial nueva): API REST de 21Online ("API Genio Inmobiliario",
  * documentación en {@code <base-url>/api/docs.html}).
  *
  * <p>apiKey: llave JWT que cada usuario genera en 21Online (Mi Perfil → API
@@ -24,7 +29,11 @@ public record Online21Properties(
     Duration refreshInterval,
     Duration timeout,
     int maxPages,
-    boolean pushProspects) {
+    boolean pushProspects,
+    String apiUrl,
+    String clientId,
+    String clientSecret,
+    String officeNumber) {
 
   public Online21Properties {
     if (baseUrl == null || baseUrl.isBlank()) {
@@ -39,12 +48,23 @@ public record Online21Properties(
     if (timeout == null) {
       timeout = Duration.ofSeconds(20);
     }
+    if (apiUrl == null || apiUrl.isBlank()) {
+      apiUrl = "https://api.genioinmobiliario.com";
+    }
+    if (officeNumber == null) {
+      officeNumber = "";
+    }
     if (maxPages <= 0) {
       maxPages = 40;
     }
   }
 
   public boolean configured() {
-    return apiKey != null && !apiKey.isBlank();
+    return newPlatform() || (apiKey != null && !apiKey.isBlank());
+  }
+
+  /** Hay credencial de la nueva 21Online: se usa solo esa (la anterior quedó congelada). */
+  public boolean newPlatform() {
+    return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
   }
 }

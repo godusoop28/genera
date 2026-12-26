@@ -197,7 +197,7 @@ export function PropertyForm({
   return (
     <form onSubmit={submit} className="space-y-5">
       <Card>
-        <CardHeader title="Operación y tipo" description="Se publica en 21Online con estos mismos datos." />
+        <CardHeader title="Operación y tipo" description="Se publica en 21Online. Su API no recibe encabezado, comisión, tipo de contrato, estacionamientos, niveles, amenidades ni notas: esos datos se guardan solo en Genera." />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Select
             label="Operación"

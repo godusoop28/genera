@@ -14,7 +14,7 @@ final class StorageKeyColumns {
   private static final Set<String> LISTS = Set.of("photo_keys");
   /** Llaves de negocio que no son archivos. */
   static final Set<String> NOT_FILES =
-      Set.of("property_key", "contact_key", "dedupe_key", "form_key", "owner_key", "prompt_key", "request_key", "setting_key");
+      Set.of("property_key", "contact_key", "dedupe_key", "external_key", "form_key", "owner_key", "prompt_key", "request_key", "setting_key");
 
   private StorageKeyColumns() {}
 

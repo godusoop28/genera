@@ -48,6 +48,8 @@ export interface Listing {
   photoCount: number;
   createdAt: string | null;
   updatedAt: string | null;
+  /** Liga a la propiedad en el panel de 21Online. */
+  panelUrl: string | null;
 }
 
 export interface InventoryItem {

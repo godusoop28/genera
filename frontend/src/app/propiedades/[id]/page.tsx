@@ -15,7 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { listAdvisors } from "@/lib/api/crm";
 import { listPropertyExpedientes } from "@/lib/api/listing-link";
 import { deleteProperty, getCaptured, retryPropertySync, updateProperty, type CapturedProperty } from "@/lib/api/properties";
-import { ONLINE21_BASE_URL, formatDateTime } from "@/lib/crm/labels";
+import { formatDateTime } from "@/lib/crm/labels";
 import { contractLabels, operationLabels, priceOf, subtypeLabel, typeLabels } from "@/lib/crm/property-labels";
 import { useCan } from "@/lib/permissions";
 import { AlertTriangle, ArrowLeft, ExternalLink, Pencil, RefreshCw, Trash2 } from "lucide-react";
@@ -204,14 +204,12 @@ function SyncCard({ property: p, onChange }: { property: CapturedProperty; onCha
           <div className="flex flex-wrap items-center gap-2">
             <SyncBadge status={p.syncStatus} />
             {p.online21Id ? (
-              <a
-                href={`${ONLINE21_BASE_URL}/propiedades/ver/${p.online21Id}`}
-                target="_blank"
-                rel="noreferrer"
+              <Link
+                href={`/propiedades/21online/${p.online21Id}`}
                 className="inline-flex items-center gap-1 text-sm font-medium text-dark-gold hover:text-obsessed"
               >
-                Número {p.online21Id} en 21Online <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-              </a>
+                Número {p.online21Id} en 21Online
+              </Link>
             ) : null}
           </div>
           {p.syncStatus === "DONE" && p.syncedAt ? <p className="text-sm text-muted">Última sincronización: {formatDateTime(p.syncedAt)}.</p> : null}

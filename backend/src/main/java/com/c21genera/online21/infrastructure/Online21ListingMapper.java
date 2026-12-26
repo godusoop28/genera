@@ -29,7 +29,17 @@ final class Online21ListingMapper {
   /** Campo de 21Online con las amenidades: {"campos":[{"nombre","label","tipo","required","valor"}]} como texto. */
   static final String FEATURES_FIELD = ListingAttributes.FEATURES_TEMPLATE;
 
+  /** Amenidades que la plataforma nueva entrega sueltas (valores por clave y sus etiquetas). */
+  static final String AMENITY_VALUES = "amenidadesValores";
+  static final String AMENITY_LABELS = "amenidadesEtiquetas";
+
   private Online21ListingMapper() {}
+
+  /** "634294--649", o la clave "GI-…" de las que nacieron en la plataforma nueva. */
+  static String publicKey(JsonNode n) {
+    String key = Online21PropertyMapper.text(n, "clave");
+    return key != null && key.startsWith("GI-") ? key : n.path("id").asLong() + "--" + office(n);
+  }
 
   static Listing toListing(JsonNode n) {
     long id = n.path("id").asLong();
@@ -37,7 +47,7 @@ final class Online21ListingMapper {
     int photoCount = photos != null && photos.isArray() ? photos.size() : 0;
     return new Listing(
         id,
-        id + "--" + office(n),
+        publicKey(n),
         Online21PropertyMapper.text(n, "clave"),
         Online21PropertyMapper.text(n, "status"),
         Online21PropertyMapper.text(n, "tipoOperacion"),
@@ -67,7 +77,8 @@ final class Online21ListingMapper {
         firstPhoto(photos),
         photoCount,
         instant(n, "fechaAlta"),
-        instant(n, "fechaModificacion"));
+        instant(n, "fechaModificacion"),
+        Online21PropertyMapper.text(n, "urlPanel"));
   }
 
   static Map<String, Object> toPayload(ListingDraft d) {
@@ -200,6 +211,9 @@ final class Online21ListingMapper {
       raw.put(a.key(), v.isBoolean() ? v.asBoolean() : v.isNumber() ? v.numberValue().toString() : v.asText());
     }
     Map<String, Object> amenities = amenities(n.get(FEATURES_FIELD));
+    if (amenities.isEmpty() && n.has(AMENITY_VALUES)) {
+      n.get(AMENITY_VALUES).properties().forEach(e -> amenities.put(e.getKey(), e.getValue().asBoolean()));
+    }
     if (!amenities.isEmpty()) {
       raw.put(ListingAttributes.AMENITIES_KEY, amenities);
     }
@@ -371,6 +385,10 @@ final class Online21ListingMapper {
         sb.append(path.isEmpty() ? "" : path + ": ").append(v.path("message").asText(""));
       }
       return truncate(sb.toString(), 480);
+    }
+    if (body.path("error").isObject()) {
+      String message = Online21PropertyMapper.text(body.get("error"), "message");
+      return message == null ? null : truncate(message, 480);
     }
     String detail = Online21PropertyMapper.text(body, "hydra:description");
     if (detail == null) {

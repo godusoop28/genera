@@ -49,6 +49,19 @@ public interface PropertyListings {
    */
   List<RemoteListing> officeInventory();
 
+  /**
+   * Completa lo leído de 21Online con lo que Genera ya sabía en los campos que su API no entrega. Sin
+   * esto, traer un cambio borraría aquí la calle, la comisión o el encabezado.
+   */
+  default ListingDraft complete(ListingDraft remote, ListingDraft known) {
+    return remote;
+  }
+
+  /** true si officeInventory solo trae las activas: una vinculada que falta dejó de promocionarse. */
+  default boolean onlyActive() {
+    return false;
+  }
+
   /** Última modificación en 21Online de cada id (los que no existen o no se ven no vienen). */
   Map<Long, Instant> modifiedAt(Collection<Long> ids);
 
@@ -98,7 +111,9 @@ public interface PropertyListings {
       String photoUrl,
       int photoCount,
       Instant createdAt,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      // Liga a la propiedad en el panel de 21Online (para el personal).
+      String panelUrl) {}
 
   /**
    * Lo que Genera manda a 21Online. Los códigos son los de su API

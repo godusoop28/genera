@@ -146,6 +146,9 @@ class Online21Dossier implements PropertyDossier {
     add(out, n, f, "Alberca", "alberca", Kind.BOOL);
     add(out, n, f, "Acepta mascotas", "mascotas", Kind.BOOL);
     String amenities = amenities(Online21PropertyMapper.text(n, "caracteristicasJSON"));
+    if (amenities == null) {
+      amenities = amenities(Online21PropertyMapper.text(n, Online21ListingMapper.AMENITY_LABELS));
+    }
     if (amenities != null) {
       out.add(new Field(f, "Amenidades", amenities));
     }
@@ -311,6 +314,7 @@ class Online21Dossier implements PropertyDossier {
     if (!client.configured()) {
       return List.of();
     }
+    requireShared("los portales donde está publicada");
     List<PortalListing> out = new ArrayList<>();
     for (JsonNode a : collect("/api/asignacion_portales", Map.of("idPropiedades", Long.toString(id)))) {
       out.add(portalOf(a));
@@ -395,6 +399,7 @@ class Online21Dossier implements PropertyDossier {
     if (!client.configured()) {
       return List.of();
     }
+    requireShared("los seguimientos");
     JsonNode property = client.property(id);
     String street = property == null ? null : Online21PropertyMapper.text(property, "calle");
     if (street == null) {
@@ -444,6 +449,12 @@ class Online21Dossier implements PropertyDossier {
   }
 
   // ---------------------------------------------------------------------------
+
+  private void requireShared(String what) {
+    if (client.newPlatform()) {
+      throw new NotSharedException("La API de la nueva 21Online no comparte " + what + ". Consúltalo directamente en 21Online.");
+    }
+  }
 
   private List<JsonNode> collect(String path, Map<String, String> filters) {
     List<JsonNode> out = new ArrayList<>();

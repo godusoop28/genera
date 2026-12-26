@@ -34,6 +34,7 @@ final class CatalogSearch {
 
   private static final Pattern MONEY = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*(millones|millon|mdp|m\\b|mil|k\\b)?");
   private static final Pattern KEY = Pattern.compile("\\b(\\d{6,7})(?:--\\d+)?\\b");
+  private static final Pattern NEW_KEY = Pattern.compile("\\bGI-[0-9A-F]{12}\\b", Pattern.CASE_INSENSITIVE);
   private static final Pattern INTERNAL_KEY = Pattern.compile("\\b([A-Za-z]{2,3})[\\s-]?(\\d{1,3}[A-Za-z]?)\\b");
 
   private CatalogSearch() {}
@@ -120,6 +121,10 @@ final class CatalogSearch {
     Matcher m = KEY.matcher(text);
     while (m.find()) {
       refs.add(m.group(1));
+    }
+    Matcher n = NEW_KEY.matcher(text);
+    while (n.find()) {
+      refs.add(n.group().toUpperCase(Locale.ROOT));
     }
     Matcher k = INTERNAL_KEY.matcher(text);
     while (k.find()) {

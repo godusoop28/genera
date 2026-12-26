@@ -28,7 +28,7 @@ import {
   type RelatedClients,
   type SheetVariant,
 } from "@/lib/api/properties";
-import { ONLINE21_BASE_URL, formatDateTime } from "@/lib/crm/labels";
+import { formatDateTime } from "@/lib/crm/labels";
 import { contractLabels, priceOf } from "@/lib/crm/property-labels";
 import { errorText } from "@/lib/errors";
 import { useCan } from "@/lib/permissions";
@@ -98,9 +98,11 @@ export default function Online21PropertyPage({ params }: { params: Promise<{ onl
         <div className="flex flex-wrap gap-2">
           <SheetMenu id={l.id} />
           <ShareMenu details={data} />
-          <a href={`${ONLINE21_BASE_URL}/propiedades/ver/${l.id}`} target="_blank" rel="noreferrer" className={linkClass}>
-            Abrir en 21Online <ExternalLink className="h-4 w-4" aria-hidden />
-          </a>
+          {l.panelUrl ? (
+            <a href={l.panelUrl} target="_blank" rel="noreferrer" className={linkClass}>
+              Abrir en 21Online <ExternalLink className="h-4 w-4" aria-hidden />
+            </a>
+          ) : null}
         </div>
       }
     >

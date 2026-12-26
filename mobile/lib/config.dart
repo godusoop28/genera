@@ -17,5 +17,4 @@ class AppConfig {
     defaultValue: 'https://genera-puce.vercel.app',
   );
 
-  static const online21BaseUrl = 'https://plus.21onlinemx.com';
 }

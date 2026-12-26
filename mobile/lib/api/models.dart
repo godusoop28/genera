@@ -1351,11 +1351,12 @@ class Listing {
         advisorOnline21Id = _in(j['advisorOnline21Id']),
         photoUrl = _s(j['photoUrl']),
         photoCount = _i(j['photoCount']),
+        panelUrl = _s(j['panelUrl']),
         createdAt = _s(j['createdAt']),
         updatedAt = _s(j['updatedAt']);
   final int id, photoCount;
   final String key, subtypeLabel, title, currency;
-  final String? internalKey, status, operation, subtype, contractType, street, number, neighborhood, municipality, state, postalCode, description, photoUrl, createdAt, updatedAt;
+  final String? internalKey, status, operation, subtype, contractType, street, number, neighborhood, municipality, state, postalCode, description, photoUrl, panelUrl, createdAt, updatedAt;
   final int? bedrooms, halfBathrooms, parking, advisorOnline21Id;
   final double? salePrice, rentPrice, bathrooms, landM2, builtM2;
   final bool? publishedOnline;

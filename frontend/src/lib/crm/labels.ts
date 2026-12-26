@@ -320,8 +320,6 @@ export const controlTones: Record<ConversationControl, Tone> = {
   PAUSED: "neutral",
 };
 
-export const ONLINE21_BASE_URL = "https://plus.21onlinemx.com";
-
 const mxn = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 });
 
 export function formatPrice(amount: number): string {

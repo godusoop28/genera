@@ -595,7 +595,7 @@ public class PropertyService {
           if (importNew(r)) {
             imported++;
           }
-        } else if (changedRemotely(p, r) || missingRemoteData(p, r)) {
+        } else if (changedRemotely(p, r) || missingRemoteData(p, r) || reactivated(p, r)) {
           if (applyRemote(p.getId(), r)) {
             updated++;
           }
@@ -660,6 +660,11 @@ public class PropertyService {
     return r.updatedAt() != null && (p.getRemoteModifiedAt() == null || r.updatedAt().isAfter(p.getRemoteModifiedAt()));
   }
 
+  /** Aquí quedó suspendida por no aparecer en el inventario y volvió a promocionarse allá. */
+  private static boolean reactivated(CrmProperty p, RemoteListing r) {
+    return p.getSyncStatus() == SyncStatus.DONE && "suspendida".equals(p.data().status()) && "enPromocion".equals(r.draft().status());
+  }
+
   /** Vinculadas antes de sincronizar fotos y atributos adicionales: se completan una vez aunque no cambien allá. */
   private static boolean missingRemoteData(CrmProperty p, RemoteListing r) {
     return (p.getPhotoUrls().isEmpty() && !r.photos().isEmpty())
@@ -705,6 +710,9 @@ public class PropertyService {
     if (linked.isEmpty()) {
       return;
     }
+    if (!inInventory.isEmpty()) {
+      suspendRetired(linked);
+    }
     Map<Long, Instant> remote;
     try {
       remote = listings.modifiedAt(linked.stream().map(CrmProperty::getOnline21Id).toList());
@@ -726,6 +734,40 @@ public class PropertyService {
     }
     if (refreshed > 0) {
       log.info("Se trajeron de 21Online los cambios de {} propiedad(es)", refreshed);
+    }
+  }
+
+  /**
+   * La nueva 21Online solo entrega las propiedades activas y no dice por qué salió una (vendida, pausada,
+   * cancelada…): aquí queda "suspendida" para no seguir ofreciéndola. No se manda nada a 21Online. Las que
+   * se dieron de alta desde Genera y aún no se han visto allá siguen en revisión: no se tocan.
+   */
+  private void suspendRetired(List<CrmProperty> missing) {
+    if (!listings.onlyActive()) {
+      return;
+    }
+    int retired = 0;
+    for (CrmProperty p : missing) {
+      if (p.getSyncStatus() != SyncStatus.DONE || p.getRemoteModifiedAt() == null || !"enPromocion".equals(p.data().status()) || !inFlight.add(p.getId())) {
+        continue;
+      }
+      try {
+        tx.executeWithoutResult(
+            s -> {
+              CrmProperty fresh = load(p.getId());
+              if (fresh.getSyncStatus() == SyncStatus.DONE && "enPromocion".equals(fresh.data().status())) {
+                fresh.markRetired(json(draft(fresh, "suspendida")), clock.instant());
+              }
+            });
+        retired++;
+      } catch (OptimisticLockingFailureException e) {
+        // Se editó en Genera al mismo tiempo: se revisa en la siguiente pasada.
+      } finally {
+        inFlight.remove(p.getId());
+      }
+    }
+    if (retired > 0) {
+      log.info("{} propiedad(es) ya no están activas en 21Online: quedaron suspendidas en Genera", retired);
     }
   }
 
@@ -769,7 +811,9 @@ public class PropertyService {
             CrmProperty fresh = load(id);
             if (fresh.getSyncStatus() == SyncStatus.DONE) {
               fresh.applyRemote(fromRemote(r.draft(), fresh), r.photos(), null, r.updatedAt(), clock.instant());
-              fresh.featuresTemplate(templateOf(r));
+              if (templateOf(r) != null) {
+                fresh.featuresTemplate(templateOf(r));
+              }
               fresh.baseline(json(draft(fresh)));
             } else {
               fresh.noteRemote(r.photos(), r.updatedAt());
@@ -802,7 +846,8 @@ public class PropertyService {
    * correspondiendo al subtipo; si no, se toma la primera activa que corresponda. El asesor sale del
    * vínculo Asesores → usuario de 21Online (si no está vinculado se conserva el que tenía).
    */
-  Data fromRemote(ListingDraft r, CrmProperty current) {
+  Data fromRemote(ListingDraft read, CrmProperty current) {
+    ListingDraft r = current == null ? read : listings.complete(read, draft(current));
     Data before = current == null ? null : current.data();
     PropertyCatalog.Subtype match = null;
     if (before != null && before.catalogSubtypeId() != null) {

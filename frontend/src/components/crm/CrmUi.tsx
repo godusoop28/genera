@@ -5,13 +5,12 @@ import { Button } from "@/components/ui/Button";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { ApiError } from "@/lib/api/client";
 import type { LeadProperty, LeadSource, LeadStage } from "@/lib/api/crm";
-import { ONLINE21_BASE_URL, sourceLabels, stageLabels, stageTones } from "@/lib/crm/labels";
+import { sourceLabels, stageLabels, stageTones } from "@/lib/crm/labels";
 import { useCan } from "@/lib/permissions";
 import { cn, initials } from "@/lib/utils";
 import {
   Building2,
   CalendarDays,
-  ExternalLink,
   Flag,
   Footprints,
   Globe,
@@ -179,14 +178,12 @@ export function PropertyMini({ property, emptyLabel = "Sin propiedad identificad
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium text-obsessed">{label}</span>
         {property.online21Id ? (
-          <a
-            href={`${ONLINE21_BASE_URL}/propiedades/ver/${property.online21Id}`}
-            target="_blank"
-            rel="noreferrer"
+          <Link
+            href={`/propiedades/21online/${property.online21Id}`}
             className="inline-flex items-center gap-1 text-xs text-muted hover:text-dark-gold"
           >
-            {property.key ?? property.online21Id} <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
+            {property.key ?? property.online21Id}
+          </Link>
         ) : (
           <span className="block truncate text-xs text-muted">{property.key}</span>
         )}

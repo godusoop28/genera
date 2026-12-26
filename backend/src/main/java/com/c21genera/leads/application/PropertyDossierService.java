@@ -113,6 +113,8 @@ public class PropertyDossierService {
       return action.get();
     } catch (NotFoundException e) {
       throw e;
+    } catch (PropertyDossier.NotSharedException e) {
+      throw new UnprocessableException("ONLINE21_NOT_SHARED", e.getMessage());
     } catch (RuntimeException e) {
       // Si 21Online contestó con un código HTTP, el mensaje lo incluye (sirve para
       // distinguir una llave sin permiso de una caída de 21Online).

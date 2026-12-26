@@ -704,7 +704,7 @@ class _CapturedPropertyScreenState extends State<CapturedPropertyScreen> {
                 SyncBadge(p.syncStatus),
                 if (p.online21Id != null)
                   LinkText('Número ${p.online21Id} en 21Online',
-                      trailingIcon: Icons.open_in_new, onTap: () => openUrl(context, '${AppConfig.online21BaseUrl}/propiedades/ver/${p.online21Id}')),
+                      onTap: () => context.push('/propiedades/21online/${p.online21Id}')),
               ]),
               if (p.syncStatus == 'DONE' && p.syncedAt != null) ...[const SizedBox(height: 8), MutedText('Última sincronización: ${formatDateTime(p.syncedAt)}.')],
               if (p.syncError != null) ...[const SizedBox(height: 8), Text(p.syncError!, style: TextStyle(fontSize: 13.5, color: c.dangerText))],

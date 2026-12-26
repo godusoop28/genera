@@ -52,7 +52,7 @@ final class Online21PropertyMapper {
         publicUrlTemplate == null || publicUrlTemplate.isBlank() ? null : publicUrlTemplate.replace("{id}", Long.toString(id));
     return new CatalogProperty(
         id,
-        id + "--" + officeSuffix(n),
+        Online21ListingMapper.publicKey(n),
         text(n, "clave"),
         truncate(title, 160),
         operation,
@@ -94,15 +94,6 @@ final class Online21PropertyMapper {
       }
     }
     return null;
-  }
-
-  private static String officeSuffix(JsonNode n) {
-    String afiliado = n.hasNonNull("idAfiliados") ? n.get("idAfiliados").asText() : null;
-    if (afiliado == null) {
-      String iri = text(n, "afiliados");
-      afiliado = iri != null ? iri.replaceAll(".*/", "") : "";
-    }
-    return afiliado;
   }
 
   static String text(JsonNode n, String field) {

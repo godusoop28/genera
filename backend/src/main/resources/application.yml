@@ -182,6 +182,13 @@ app:
     reasoning-effort: ${CONSULTATIONS_REASONING_EFFORT:low}
   # Integración de solo lectura con 21Online (inventario) — ver online21.infrastructure.Online21Properties.
   online21:
+    # Plataforma nueva (app.21online.lat → API Externa). Con credencial, la llave anterior no se usa.
+    api-url: ${ONLINE21_API_URL:https://api.genioinmobiliario.com}
+    client-id: ${ONLINE21_CLIENT_ID:${nueva_c21OnlineClientId:}}
+    client-secret: ${ONLINE21_CLIENT_SECRET:${nueva_c21TokenSecret:}}
+    # Número de la oficina en la clave pública de las propiedades ("634294--649").
+    office-number: ${ONLINE21_OFFICE_NUMBER:649}
+    # Plataforma anterior.
     base-url: ${ONLINE21_BASE_URL:https://plus.21onlinemx.com}
     # Llave JWT de 21Online (Mi Perfil → API Keys). Vacía = integración apagada.
     api-key: ${ONLINE21_API_KEY:}

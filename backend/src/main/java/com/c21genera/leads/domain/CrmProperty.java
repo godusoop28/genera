@@ -289,6 +289,13 @@ public class CrmProperty extends AuditableEntity {
     this.syncedAt = at;
   }
 
+  /** Ya no está activa en 21Online (que no dice el motivo): aquí queda suspendida, sin mandar nada allá. */
+  public void markRetired(String syncedDraft, Instant at) {
+    this.status = "suspendida";
+    this.syncedDraft = syncedDraft;
+    this.syncedAt = at;
+  }
+
   private void assign(Data d) {
     this.operation = d.operation();
     this.propertyType = d.propertyType();
