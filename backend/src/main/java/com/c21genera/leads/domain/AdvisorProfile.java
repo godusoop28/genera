@@ -103,6 +103,18 @@ public class AdvisorProfile extends AuditableEntity {
     this.online21SyncedAt = s.syncedAt();
   }
 
+  /** A qué WhatsApp se le avisa: el capturado en Genera o, si no hay, el que tiene en 21Online. Null si ninguno. */
+  public String noticePhone() {
+    if (whatsappPhone != null) {
+      return whatsappPhone;
+    }
+    String digits = online21Whatsapp == null ? "" : online21Whatsapp.replaceAll("\\D", "");
+    if (digits.length() == 10) {
+      return "+52" + digits;
+    }
+    return digits.length() > 10 && digits.length() <= 15 ? "+" + digits : null;
+  }
+
   /** null si nunca se ha sincronizado con 21Online. */
   public Online21Snapshot getOnline21Snapshot() {
     if (online21SyncedAt == null) {

@@ -125,7 +125,7 @@ class LeadRecorder {
    * el perfil queda "no aplica" (visible en el panel).
    */
   void notifyAdvisor(Lead lead, UUID advisorId, String advisorName, String headline) {
-    String whatsapp = profiles.findById(advisorId).map(AdvisorProfile::getWhatsappPhone).orElse(null);
+    String whatsapp = profiles.findById(advisorId).map(AdvisorProfile::noticePhone).orElse(null);
     if (whatsapp == null) {
       lead.markAdvisorNotice(SyncStatus.NOT_REQUIRED);
     } else {
